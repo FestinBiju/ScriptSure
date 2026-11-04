@@ -1,0 +1,33 @@
+[project]
+name = "phi-mask-api"
+version = "0.1.0"
+description = "Local OCR and patient PHI redaction for medical document images"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "fastapi==0.161.1",
+  "uvicorn==0.54.0",
+  "python-multipart==0.0.32",
+  "rapidocr==3.10.0",
+  "onnxruntime==1.31.0",
+  "pillow==13.0.0",
+  "numpy==2.4.6",
+  "opencv-python-headless==5.0.0.93",
+  "spacy==3.8.16",
+  "phonenumbers==9.0.41",
+  "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+]
+
+[dependency-groups]
+dev = ["httpx==0.28.1", "pytest==9.1.1", "ruff==0.17.2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+

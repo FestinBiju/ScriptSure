@@ -1,0 +1,81 @@
+{
+  "annotation_note": "Boxes were selected visually from source images, independently of OCR. Coordinates are x0,y0,x1,y1, with exclusive right/bottom edges. Only explicitly annotated regions are scored; this is not an exhaustive identifier audit. The evaluation script moves DATE/visit-date annotations from historical PHI lists to preservation checks under the current policy. Public images are downloaded only into ignored .runtime and are not redistributed in this repository.",
+  "cases": [
+    {
+      "id": "handwritten-prescription",
+      "file": "Prescription2.webp",
+      "type": "Public photo: printed form with real handwriting; English content with non-English letterhead/footer",
+      "url": "https://raw.githubusercontent.com/Himanshus0/Smart-Prescription-OCR/07202e3671d2ebe23f59dd2864d4291adee969df/Prescription2.webp",
+      "sha256": "602baacea7346d67ea5e84659923b7af33544dabb9c97d572b0abaa57b073b30",
+      "phi": [{"label": "patient name", "box": [243,238,345,279]}, {"label": "visit date", "box": [535,170,686,226]}],
+      "clinical": [{"label": "handwritten symptoms, vitals, medications and instructions", "box": [76,295,704,779]}]
+    },
+    {
+      "id": "mixed-laboratory-sheet",
+      "file": "medocr_test_5.jpg",
+      "type": "Public scan: printed table and patient name with real handwritten laboratory values; already partly redacted by source",
+      "dataset": "naazimsnh02/medocr-vision-dataset",
+      "revision": "0ef1e2525b83d030878d8c234fa6f8592d961d19",
+      "split": "test",
+      "row": 5,
+      "sha256": "dd264cf6aeaac535ad5427a9ca2ca4d9cf6fd8251a6b6c3f17f1c88cce518927",
+      "phi": [{"label": "visible patient name", "box": [432,251,561,275]}],
+      "clinical": [{"label": "laboratory table and handwritten values", "box": [172,430,1527,2220]}]
+    },
+    {
+      "id": "synthetic-cursive-006",
+      "file": "prescription_00006.png",
+      "type": "External synthetic prescription with cursive font; not real handwriting",
+      "url": "https://huggingface.co/datasets/chinmays18/medical-prescription-dataset/resolve/6fb167218fe45498eb316545da1898bb0b12256b/test/images/prescription_00006.png",
+      "sha256": "0b1dedd712eccd4bb980a3c6b3c811fdf4ce3cca0970632ea07430a1c1d256b5",
+      "phi": [{"label": "patient name", "box": [110,251,221,282]}, {"label": "visit date", "box": [104,190,229,223]}],
+      "clinical": [{"label": "drug, dose and instructions", "box": [38,311,318,344]}]
+    },
+    {
+      "id": "synthetic-cursive-025",
+      "file": "prescription_00025.png",
+      "type": "External synthetic prescription with cursive font; not real handwriting",
+      "url": "https://huggingface.co/datasets/chinmays18/medical-prescription-dataset/resolve/6fb167218fe45498eb316545da1898bb0b12256b/test/images/prescription_00025.png",
+      "sha256": "36a91cd6aa2e1a7bec63525a0fd87584d22262f29b1517ef3dd56a57b060b237",
+      "phi": [{"label": "patient name", "box": [112,258,181,289]}, {"label": "visit date", "box": [103,199,229,231]}],
+      "clinical": [{"label": "drug, dose and instructions", "box": [38,313,327,349]}]
+    },
+    {
+      "id": "synthetic-cursive-027",
+      "file": "prescription_00027.png",
+      "type": "External synthetic prescription with cursive font; not real handwriting",
+      "url": "https://huggingface.co/datasets/chinmays18/medical-prescription-dataset/resolve/6fb167218fe45498eb316545da1898bb0b12256b/test/images/prescription_00027.png",
+      "sha256": "a39de462706395366b33d30e30aeb558594db326248b1bcd3854084b9a2c3c2d",
+      "phi": [{"label": "patient name", "box": [105,263,224,293]}, {"label": "visit date", "box": [102,202,231,232]}],
+      "clinical": [{"label": "two drugs, doses and instructions", "box": [37,311,368,392]}]
+    },
+    {
+      "id": "handwritten-drug-1",
+      "file": "TestImage01.png",
+      "type": "Public real handwritten medicine-name crop; negative control with no patient PHI",
+      "url": "https://raw.githubusercontent.com/Himanshus0/Smart-Prescription-OCR/07202e3671d2ebe23f59dd2864d4291adee969df/TestImage01.png",
+      "sha256": "536d52272b260a4b3650441a8e7b3e60fdf5ae2f33d6efb9dccf85d8c5ae61e9",
+      "phi": [],
+      "clinical": [{"label": "entire medicine-name image", "box": [0,0,496,178]}]
+    },
+    {
+      "id": "handwritten-drug-2",
+      "file": "TestImage02.png",
+      "type": "Public real handwritten medicine-name crop; negative control with no patient PHI",
+      "url": "https://raw.githubusercontent.com/Himanshus0/Smart-Prescription-OCR/07202e3671d2ebe23f59dd2864d4291adee969df/TestImage02.png",
+      "sha256": "27d050ddad5e3ddd1b15f796eaa1a21e2fb41141a9698b8ea8d5977abe4d576a",
+      "phi": [],
+      "clinical": [{"label": "entire medicine-name image", "box": [0,0,254,70]}]
+    },
+    {
+      "id": "unreadable-photo",
+      "file": "Prescription1.jpeg",
+      "type": "Public low-resolution mixed prescription photo (286x176); too small for reliable PHI annotation",
+      "url": "https://raw.githubusercontent.com/Himanshus0/Smart-Prescription-OCR/07202e3671d2ebe23f59dd2864d4291adee969df/Prescription1.jpeg",
+      "sha256": "2b69b9b3fb3a82debf7123afb4cfe39cf56f750935b907fdf4e463844e1c054c",
+      "phi": [],
+      "clinical": [],
+      "expected_unreadable": true
+    }
+  ]
+}
