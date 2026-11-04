@@ -130,6 +130,12 @@ CLINICAL_CLAUSE = re.compile(
 
 def name_value_end(text: str, start: int, end: int) -> int:
     """Stop a demographic value before an adjacent clinical clause."""
+    # NER can include the next field's label (e.g. "Jonathan DOB") while
+    # stopping just before its colon. Search beyond the proposed entity end so
+    # that label is still recognized as a boundary.
+    next_field = FIELD.search(text, start)
+    if next_field and next_field.start() < end:
+        end = next_field.start()
     boundary = CLINICAL_CLAUSE.search(text, start, end)
     if boundary:
         end = boundary.start()

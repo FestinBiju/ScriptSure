@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import sys
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 
@@ -244,13 +245,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=["small", "medium", "tiny"], default="small")
     parser.add_argument("--api", help="Exercise the live REST API, e.g. http://127.0.0.1:8000")
+    parser.add_argument("--trocr-model", help="TrOCR checkpoint name or local directory")
+    parser.add_argument(
+        "--no-handwriting", action="store_true", help="Check PP-OCR plus layout only"
+    )
+    parser.add_argument("--output", type=Path, help="Separate directory for this run's artifacts")
     parser.add_argument("--score-existing", type=Path, help="Score saved baseline JSON/PNG outputs")
     args = parser.parse_args()
     root = ROOT / ".runtime" / "evaluation"
     inputs = root / "input"
-    outputs = root / ("api" if args.api else f"evaluated-{args.model}")
+    outputs = args.output or root / ("api" if args.api else f"evaluated-{args.model}")
     inputs.mkdir(parents=True, exist_ok=True)
-    outputs.mkdir(exist_ok=True)
+    outputs.mkdir(parents=True, exist_ok=True)
     cases = json.loads((ROOT / "scripts/evaluation_cases.json").read_text())["cases"]
     for case in cases:
         fetch(case, inputs / case["file"])
@@ -269,6 +275,10 @@ def main():
         case["phi"] = [entry for entry in case["phi"] if entry not in dates]
         case["clinical"].extend(dates)
     settings = Settings(model_size=args.model)
+    if args.trocr_model:
+        settings = replace(settings, trocr_model=args.trocr_model)
+    if args.no_handwriting:
+        settings = replace(settings, refine_handwriting=False)
     pipeline = None if args.api or args.score_existing else load_pipeline(settings)
     results = []
     for case in cases:
@@ -316,7 +326,9 @@ def main():
             flush=True,
         )
     report = {
-        "model": args.model,
+        "model": pipeline.name if pipeline else args.model,
+        "handwriting_enabled": settings.refine_handwriting,
+        "trocr_model": settings.trocr_model if settings.refine_handwriting else None,
         "mode": "api" if args.api else "local",
         "date_policy": "preserve all dates, including DOB",
         "phi_coverage_threshold": 0.995,

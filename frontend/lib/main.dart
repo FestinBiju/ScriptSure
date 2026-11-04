@@ -746,9 +746,15 @@ class HandwritingReviewList extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    review.kind == 'DATE'
-                        ? 'Date · kept visible'
-                        : 'Name · masked',
+                    switch (review.kind) {
+                      'DATE' => 'Date · kept visible',
+                      'NAME' => 'Name · masked',
+                      'GEOGRAPHIC' => 'Address or location · masked',
+                      'PHONE' => 'Phone · masked',
+                      'SSN' => 'SSN · masked',
+                      'IDENTIFIER' => 'Patient ID · masked',
+                      _ => 'Handwritten text · check transcription',
+                    },
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,

@@ -92,7 +92,13 @@ def create_app(pipeline: Pipeline | None = None, settings: Settings | None = Non
         return JSONResponse(
             {
                 "status": "ready" if ready else "error" if failed else "loading",
-                "model": app.state.pipeline.name if ready else f"PP-OCRv6 {settings.model_size}",
+                "model": app.state.pipeline.name
+                if ready
+                else (
+                    f"PP-OCRv6 {settings.model_size}"
+                    + (f" + TrOCR ({settings.trocr_model})" if settings.refine_handwriting else "")
+                    + " + field layout"
+                ),
                 "language": "English",
                 "max_files": settings.max_files,
                 "max_file_bytes": settings.max_file_bytes,

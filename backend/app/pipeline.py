@@ -8,8 +8,9 @@ from uuid import uuid4
 from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
 
 from .config import Settings
+from .layout import bounds, field_entities, locate_fields
 from .mask_edges import preserve_neighbouring_ink
-from .phi import PhiDetector, masked_text
+from .phi import PhiDetector, masked_text, merge_entities
 from .schemas import DocumentResult, Entity, Line, Region
 
 
@@ -104,11 +105,43 @@ def protect_adjacent_words(box, polygon, line, start, end):
     return box
 
 
-def redact(image: Image.Image, lines: list[Line], entities: list[Entity]):
+def redact(
+    image: Image.Image,
+    lines: list[Line],
+    entities: list[Entity],
+    field_regions: list[Region] | None = None,
+    baseline=None,
+):
     mask = Image.new("L", image.size, 0)
     regions: list[Region] = []
-    fallback = False
     seen = set()
+    # Both readers contribute masks. A new transcription can add a sensitive
+    # area but can never remove one found by the first reader or layout pass.
+    plans = [(lines, entities)] + ([baseline] if baseline is not None else [])
+    for plan_lines, plan_entities in plans:
+        add_entity_masks(image, mask, regions, seen, plan_lines, plan_entities)
+    fallback = any(region.scope == "line" for region in regions)
+    for region in field_regions or []:
+        key = tuple(region.box)
+        x0, y0, x1, y1 = region.box
+        mask.paste(255, (x0, y0, x1 + 1, y1 + 1))
+        if key not in seen:
+            regions.append(region)
+            seen.add(key)
+        else:
+            for existing in regions:
+                if tuple(existing.box) == key:
+                    existing.scope, existing.source = "field", region.source
+    result = image.copy()
+    result.paste((0, 0, 0), mask=mask)
+    # Construct a fresh RGB bitmap, with no EXIF, text chunks, or original file data.
+    clean = Image.frombytes("RGB", result.size, result.tobytes())
+    output = BytesIO()
+    clean.save(output, format="PNG")
+    return base64.b64encode(output.getvalue()).decode("ascii"), regions, fallback
+
+
+def add_entity_masks(image, mask, regions, seen, lines, entities):
     for entity in entities:
         matched_line = False
         for line in lines:
@@ -130,52 +163,100 @@ def redact(image: Image.Image, lines: list[Line], entities: list[Entity]):
             else:
                 # Never estimate character widths for redaction. A wider opaque
                 # mask is safer when OCR cannot align a sensitive span exactly.
-                polygons, scope, fallback = [line.polygon], "line", True
+                polygons, scope = [line.polygon], "line"
             for polygon in polygons:
                 box = padded_box(polygon, image.size)
                 if scope == "word":
                     box = protect_adjacent_words(box, polygon, line, start, end)
                 key = tuple(box)
+                extent = (box[0], box[1], box[2] + 1, box[3] + 1)
+                word_mask = Image.new("L", (extent[2] - extent[0], extent[3] - extent[1]), 255)
+                if scope == "word":
+                    preserve_neighbouring_ink(image, word_mask, box, polygon, line, lines, entities)
+                # Even equal bounding boxes can contain different notches.
+                # Union the actual masks from both plans before deduplicating
+                # metadata, so one plan's clinical preservation cannot expose
+                # ink the other plan identified as sensitive.
+                combined = ImageChops.lighter(mask.crop(extent), word_mask)
+                mask.paste(combined, (box[0], box[1]))
                 if key not in seen:
-                    extent = (box[0], box[1], box[2] + 1, box[3] + 1)
-                    word_mask = Image.new("L", (extent[2] - extent[0], extent[3] - extent[1]), 255)
-                    if scope == "word":
-                        preserve_neighbouring_ink(
-                            image, word_mask, box, polygon, line, lines, entities
-                        )
-                    # Union opaque masks so preserving a neighbouring stroke
-                    # can never undo a previously redacted identifier.
-                    combined = ImageChops.lighter(mask.crop(extent), word_mask)
-                    mask.paste(combined, (box[0], box[1]))
                     regions.append(Region(kind=entity.kind, box=box, scope=scope))
                     seen.add(key)
         if not matched_line:
             raise ValueError("A detected PHI span could not be located in the image")
-    result = image.copy()
-    result.paste((0, 0, 0), mask=mask)
-    # Construct a fresh RGB bitmap, with no EXIF, text chunks, or original file data.
-    clean = Image.frombytes("RGB", result.size, result.tobytes())
-    output = BytesIO()
-    clean.save(output, format="PNG")
-    return base64.b64encode(output.getvalue()).decode("ascii"), regions, fallback
 
 
 class Pipeline:
-    def __init__(self, ocr, detector: PhiDetector, settings: Settings, refiner=None):
+    def __init__(
+        self, ocr, detector: PhiDetector, settings: Settings, refiner=None, handwriting=None
+    ):
         self.ocr, self.detector, self.settings = ocr, detector, settings
         self.refiner = refiner
+        self.handwriting = handwriting
         self.name = ocr.name + (" + name/date crop ensemble" if refiner is not None else "")
+        if handwriting is not None:
+            self.name += f" + {handwriting.name}"
+        self.name += " + field layout"
 
     def process(self, data: bytes, filename: str) -> DocumentResult:
         start = time.perf_counter()
         image = decode_image(data, self.settings)
         lines = self.ocr.extract(image)
         text = join_lines(lines)
-        entities = self.detector.analyze(text, lines=lines) if text.strip() else []
-        encoded, regions, fallback = redact(image, lines, entities)
+        fields = locate_fields(text, lines, image.size)
+        entities = merge_entities(
+            (self.detector.analyze(text, lines=lines) if text.strip() else [])
+            + field_entities(text, fields),
+            text,
+        )
         raw_text = text
         reviews = []
         refinement_failed = False
+        handwriting_notes = []
+        raw_lines, raw_entities = lines, entities
+        unreadable = sum(not line.text.strip() for line in lines)
+        field_regions = []
+        for area in fields:
+            if not area.polygon or (area.start < area.end and not area.inferred):
+                continue
+            box = padded_box(area.polygon, image.size)
+            if area.inferred:
+                x0, y0, x1, y1 = bounds(area.polygon)
+                box = [
+                    max(0, math.floor(x0)),
+                    max(0, math.floor(y0)),
+                    min(image.width - 1, math.ceil(x1)),
+                    min(image.height - 1, math.ceil(y1)),
+                ]
+            field_regions.append(
+                Region(
+                    kind=area.kind,
+                    box=box,
+                    scope="field",
+                    source="layout-inferred" if area.inferred else "layout-field",
+                )
+            )
+        if self.handwriting is not None:
+            try:
+                revised, carried, reviews, handwriting_notes = self.handwriting.recognize(
+                    image, text, lines, entities, fields
+                )
+                revised_text = join_lines(revised)
+                revised_entities = merge_entities(
+                    carried
+                    + self.detector.analyze(revised_text, lines=revised)
+                    + field_entities(
+                        revised_text, locate_fields(revised_text, revised, image.size)
+                    ),
+                    revised_text,
+                )
+                lines, text, entities = revised, revised_text, revised_entities
+            except Exception:
+                # Detection/layout masks still work if optional recognition fails.
+                refinement_failed = True
+        encoded, regions, fallback = redact(
+            image, lines, entities, field_regions, baseline=(raw_lines, raw_entities)
+        )
         if self.refiner is not None:
             try:
                 text, entities, reviews = self.refiner.refine(image, text, lines, entities)
@@ -199,7 +280,7 @@ class Pipeline:
                 "No readable text was found. The image is unchanged; "
                 "add masks manually or upload a clearer image."
             )
-        elif not entities:
+        elif not entities and not field_regions:
             notes.append("No PHI was detected. Check the image before sharing.")
         if low_confidence:
             notes.append(
@@ -211,7 +292,18 @@ class Pipeline:
                 "Some masks cover a full text line because exact word positions were unavailable."
             )
         if reviews:
-            notes.append("Check the suggested name/date readings against the image.")
+            notes.append("Check the suggested handwriting readings against the image.")
+        if unreadable:
+            notes.append(
+                f"{unreadable} detected text region(s) had no PP-OCRv6 reading. "
+                "Label-associated fields were masked using their layout."
+            )
+        if field_regions:
+            notes.append(
+                "Some masks cover possible PHI fields inferred from printed labels. "
+                "Check their boundaries and add any missing masks."
+            )
+        notes.extend(handwriting_notes)
         if refinement_failed:
             notes.append(
                 "Handwriting re-reading was unavailable for this image; the original OCR was kept."
@@ -231,14 +323,16 @@ class Pipeline:
             height=image.height,
             processing_ms=round((time.perf_counter() - start) * 1000),
             low_confidence_lines=low_confidence,
+            unreadable_regions=unreadable,
+            layout_mask_count=len(field_regions),
             warnings=notes,
         )
 
 
 def load_pipeline(settings: Settings) -> Pipeline:
+    from .handwriting import HandwritingRecognizer
     from .ocr import LocalOCR
-    from .refinement import HandwritingRefiner
 
     ocr = LocalOCR(settings)
-    refiner = HandwritingRefiner(ocr, settings) if settings.refine_handwriting else None
-    return Pipeline(ocr, PhiDetector(), settings, refiner)
+    handwriting = HandwritingRecognizer(settings) if settings.refine_handwriting else None
+    return Pipeline(ocr, PhiDetector(), settings, handwriting=handwriting)

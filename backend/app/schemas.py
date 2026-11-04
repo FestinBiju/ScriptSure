@@ -37,11 +37,12 @@ class Entity(BaseModel):
 class Region(BaseModel):
     kind: PhiKind
     box: list[int]
-    scope: Literal["word", "line"]
+    scope: Literal["word", "line", "field"]
+    source: str = "ocr"
 
 
 class HandwritingReview(BaseModel):
-    kind: Literal["NAME", "DATE"]
+    kind: Literal["NAME", "DATE", "GEOGRAPHIC", "PHONE", "SSN", "IDENTIFIER", "TEXT"]
     original: str
     reading: str
     alternatives: list[str] = []
@@ -65,6 +66,8 @@ class DocumentResult(BaseModel):
     height: int = 0
     processing_ms: int = 0
     low_confidence_lines: int = 0
+    unreadable_regions: int = 0
+    layout_mask_count: int = 0
     warnings: list[str] = []
 
 

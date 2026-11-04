@@ -1,6 +1,8 @@
 import threading
+from dataclasses import replace
 from typing import Any
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .config import Settings
@@ -37,6 +39,7 @@ class LocalOCR:
                 "EngineConfig.onnxruntime.inter_op_num_threads": 1,
             }
         )
+        self._use_cls = self.engine.use_cls
         # Force lazy model loading before readiness is reported.
         warmup = Image.new("RGB", (512, 96), "white")
         ImageDraw.Draw(warmup).text(
@@ -45,28 +48,61 @@ class LocalOCR:
             fill="black",
             font=ImageFont.load_default(size=24),
         )
-        self.engine(warmup)
+        self.engine(warmup, use_det=True, use_rec=True)
 
     def extract(self, image: Image.Image) -> list[Line]:
+        """Keep detection geometry even when PP-OCR cannot transcribe a crop.
+
+        RapidOCR's combined call drops empty recognitions. Running the detector
+        and recognizer separately preserves those boxes for layout masking and
+        the handwriting reader. No geometry comes from generated text.
+        """
         with self._lock:
-            output = self.engine(image)
-        if output.txts is None:
-            return []
-        all_words = output.word_results or ()
-        lines: list[Line] = []
-        for index, (text, score, box) in enumerate(
-            zip(output.txts, output.scores, output.boxes, strict=True)
-        ):
-            # Some OCR versions omit empty word rows. Only accept unambiguous alignment.
-            word_row = all_words[index] if len(all_words) == len(output.txts) else ()
-            lines.append(
-                Line(
-                    text=text,
-                    confidence=float(score),
-                    polygon=box.tolist(),
-                    words=align_words(text, word_row),
+            detected = self.engine(image, use_det=True, use_cls=False, use_rec=False)
+            if detected.boxes is None or len(detected.boxes) == 0:
+                return []
+            # Validate every box, including unreadable ones, before cropping.
+            from .pipeline import padded_box
+
+            for box in detected.boxes:
+                padded_box(box.tolist(), image.size)
+            bgr = np.asarray(image.convert("RGB"))[:, :, ::-1].copy()
+            crops = self.engine.crop_text_regions(bgr, detected.boxes)
+            # Keep the first reader's orientation handling. In particular,
+            # changing it can turn a formerly empty clinical crop into a
+            # plausible but incorrect person name.
+            recognized_crops = self.engine.cls_and_rotate(crops)[0] if self._use_cls else crops
+            output = self.engine.recognize_txt(recognized_crops)
+            if output.txts is None or len(output.txts) != len(detected.boxes):
+                raise ValueError("Incomplete printed text recognition")
+            if len(output.scores) != len(detected.boxes):
+                raise ValueError("Incomplete printed text confidence")
+            all_words = output.word_results or ()
+            lines: list[Line] = []
+            for index, (text, score, box) in enumerate(
+                zip(output.txts, output.scores, detected.boxes, strict=True)
+            ):
+                word_row = ()
+                if text.strip() and len(all_words) == len(output.txts) and all_words[index]:
+                    # calc_word_boxes can omit empty rows; calculate one row at a
+                    # time so an unreadable neighbour cannot shift word geometry.
+                    row = replace(
+                        output,
+                        imgs=[crops[index]],
+                        txts=(text,),
+                        scores=[score],
+                        word_results=(all_words[index],),
+                    )
+                    mapped = self.engine.calc_word_boxes([crops[index]], np.array([box]), row)
+                    word_row = mapped[0] if len(mapped) == 1 else ()
+                lines.append(
+                    Line(
+                        text=text,
+                        confidence=float(score) if text.strip() else 0.0,
+                        polygon=box.tolist(),
+                        words=align_words(text, word_row),
+                    )
                 )
-            )
         return lines
 
 

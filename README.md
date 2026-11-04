@@ -41,7 +41,7 @@ Open http://127.0.0.1:8080. CORS allows only localhost/127.0.0.1 on port 8080 by
 ## How it works
 
 1. The backend validates image bytes and dimensions, applies EXIF orientation, and flattens transparency onto white.
-2. **PaddleOCR PP-OCRv6 small**, run through RapidOCR and ONNX Runtime on CPU, returns text and word coordinates. One cached engine is reused across requests. Inference is serialized to avoid CPU oversubscription.
+2. **PP-OCRv6 small**, through RapidOCR and ONNX Runtime, detects all text regions and supplies an initial printed-text reading and word coordinates. Detection runs separately from recognition, so an unreadable value keeps its image coordinates instead of disappearing from the pipeline.
 3. A local **spaCy English NER model**, contextual field rules, date patterns and phone-number parsing find the requested categories:
    - Patient, relative and employer names, including repeated mentions.
    - Street addresses, cities, counties and postal codes. Known US/Indian state names and country-only fields are retained. Ambiguous locations are handled conservatively.
@@ -49,26 +49,31 @@ Open http://127.0.0.1:8080. CORS allows only localhost/127.0.0.1 on port 8080 by
    - Phone numbers, including common international forms.
    - SSNs and labelled patient identifiers such as MRN, UHID, patient ID, insurance/member IDs, Aadhaar and passport numbers.
    Explicit clinician fields, doctor titles and adjacent clinic contact blocks are excluded. Patient-field context takes precedence, including when the patient is a doctor. Printed name labels can identify nearby handwritten name boxes even when NER misses the spelling. Height, weight, blood pressure, doses and durations are retained.
-4. Matching word regions are painted opaque black with padding for handwriting strokes, constrained near adjacent words. When a neighbouring clinical line overlaps the padding, separate ink components anchored to that line can be preserved; sensitive or ambiguous connected strokes stay masked. Overlapping masks are combined so one mask cannot undo another. If word alignment is incomplete, the whole detected line is masked. Invalid coordinates fail the document instead of returning a misleading success.
-5. A recognition-only second pass re-reads uncertain name crops and suspect numeric date fields with three local recognizers and contrast/padding variants. It applies a reading only when at least two distinct models agree and confidence checks pass. Date separator repairs must have one valid interpretation; a readable original year is preserved. These text edits never change the already-rendered mask coordinates. The original transcription and alternative readings remain available for review.
-6. The API returns extracted text, typed PHI spans, masked text, handwriting review suggestions, confidence warnings and a flattened PNG without source metadata. The UI processes batch images one by one for per-image progress and partial failures. The API also accepts multiple files in a single call.
+4. A **form-layout pass** associates printed patient labels such as Name, Address, Phone, SSN and MRN with values to their right or directly below. It stops at other labels, clinical headings, provider blocks and column gaps. Detected unreadable values get opaque field masks. A label with no detected value gets a bounded possible-value band on the same row. These masks do not require a successful transcription. This is a geometric rules engine; PP-OCR itself does not classify PHI.
+5. **TrOCR** (`microsoft/trocr-base-handwritten`) reads rectified single-line crops of likely handwriting: uncertain patient values and other low-confidence lines, including clinical handwriting. Confident printed labels remain with PP-OCRv6. Accepted readings are incorporated before a second PHI analysis; disagreements remain visible for review. Model scores are not treated as directly comparable. Generated text never supplies image coordinates. Routing is heuristic, not a trained handwriting classifier; `TROCR_ROUTE=all` also checks other non-label lines.
+6. Masks from the initial reading, layout and revised reading are combined. A new reading can add a mask but cannot remove an existing one. Matching word regions are painted opaque black with padding constrained near adjacent words; unaligned spans use the detected line. TrOCR crops retain their detector coordinates as a single unit, without invented word positions. Invalid coordinates fail the document. The API returns the original and revised text, typed PHI spans, handwriting reviews, warnings and a flattened PNG. Batch processing and manual masks work as before.
 
 The **Add mask** control lets you draw additional black rectangles. They are flattened into exported image pixels, including ZIP downloads. Manual image masks do not modify the extracted text. Download filenames are neutral (`document-001-masked.png`) to avoid copying PHI from input filenames.
 
 ### Model choice
 
-There is no universally best model for every handwriting style. PP-OCRv6 small is the default CPU speed/accuracy compromise. The upstream benchmarks include printed and handwritten English; evaluate it on representative documents before relying on it. Set `OCR_MODEL_SIZE=medium` for a larger model with stronger published recognition results at higher CPU cost, or `tiny` for speed with lower handwriting accuracy.
+The default split uses PP-OCRv6 small for detection and the first reading, plus TrOCR base handwritten for selected handwriting crops. Set `OCR_MODEL_SIZE=medium` for larger PP-OCR detection/recognition models, or `tiny` for speed. Both readers run locally; no API key or inference service is needed. PyTorch CPU wheels are selected on Windows and Linux; macOS uses the standard PyTorch wheel.
 
-Handwriting refinement is enabled by default. It combines the base recognizer with PP-OCRv6 medium (small when the base is medium) and PP-OCRv5 English mobile on at most eight selected fields per document. The two additional recognizers are cached and initialized before the API reports readiness. This adds model memory and processing time: the supplied certificate took 4.2 seconds in the recorded API check after initialization. Set `OCR_REFINE_HANDWRITING=0` to use only the base OCR. Crop variants are used for recognition only; neither the uploaded image nor its clinical text is altered by preprocessing.
+TrOCR is enabled by default and initialized before the API reports readiness. The base checkpoint adds roughly 300 million parameters, a substantial first download, memory and CPU latency. Up to 32 crops are checked per document, with patient fields prioritized; hitting the limit produces a warning. Set `OCR_REFINE_HANDWRITING=0` to disable TrOCR while retaining layout masking. `TROCR_MODEL` may point to a compatible Hugging Face checkpoint or local model directory; alternative tokenizers may require additional packages (for example, `sentencepiece` for TrOCR small). Use `TROCR_REVISION` to pin a checkpoint revision. Downloads are cached under `OCR_MODEL_DIR/trocr`.
 
-Agreement does not establish the correct spelling of an unfamiliar name. The supplied first name still has two character errors, down from four, and remains flagged for review. Separator reconstruction currently handles numeric dates with a four-digit year; unsupported or ambiguous formats retain the original transcription. See the [handwriting refinement evaluation](docs/handwriting-refinement-2026-10-23.md) for measured results and limits.
+TrOCR was trained on English handwriting, not specifically on medical abbreviations or doctors' prescriptions. A confident generated reading can still be wrong. Readings below the acceptance threshold, truncated generations, confident PP-OCR disagreements, changes to recognized dates and generated field labels are kept as review suggestions. The split is an architectural improvement to evaluate, not a claim of higher transcription accuracy. See the [split architecture and validation](docs/split-ocr.md). The older [ensemble evaluation](docs/handwriting-refinement-2026-10-23.md) describes the previous version.
 
-Sources: [PaddleOCR PP-OCRv6 model benchmarks](https://github.com/PaddlePaddle/PaddleOCR/blob/main/docs/version3.x/algorithm/PP-OCRv6/PP-OCRv6.en.md), [RapidOCR model selection](https://rapidai.github.io/RapidOCRDocs/main/en/model_list/), [RapidOCR output and word boxes](https://rapidai.github.io/RapidOCRDocs/main/en/install_usage/rapidocr/usage/).
+Sources: [PaddleOCR PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR/blob/main/docs/version3.x/algorithm/PP-OCRv6/PP-OCRv6.en.md), [RapidOCR](https://github.com/RapidAI/RapidOCR), [TrOCR model card](https://huggingface.co/microsoft/trocr-base-handwritten), [Transformers TrOCR](https://huggingface.co/docs/transformers/en/model_doc/trocr).
 
 | Backend environment variable | Default |
 | --- | --- |
 | `OCR_MODEL_SIZE` | `small` (`small`, `medium`, `tiny`) |
-| `OCR_REFINE_HANDWRITING` | `1` (`0`, `false`, or `no` disables the extra readers) |
+| `OCR_REFINE_HANDWRITING` | `1` (`0`, `false`, or `no` disables TrOCR) |
+| `TROCR_MODEL` | `microsoft/trocr-base-handwritten` |
+| `TROCR_REVISION` | `main` (set a commit SHA for reproducibility) |
+| `TROCR_DEVICE` | `cpu` (use `cuda` only with a CUDA-enabled PyTorch installation) |
+| `TROCR_ROUTE` | `uncertain` (`all` checks all eligible non-label lines) |
+| `TROCR_MAX_LINES` | `32` |
 | `OCR_MODEL_DIR` | `backend/.models` |
 | `OCR_THREADS` | `4` |
 | `CORS_ORIGINS` | `http://localhost:8080,http://127.0.0.1:8080` |
@@ -90,7 +95,7 @@ Successful response shape:
 
 ```json
 {
-  "model": "PP-OCRv6 small / ONNX CPU + name/date crop ensemble",
+  "model": "PP-OCRv6 small / ONNX CPU + TrOCR (microsoft/trocr-base-handwritten) + field layout",
   "documents": [{
     "id": "…",
     "filename": "scan-1.png",
@@ -100,12 +105,14 @@ Successful response shape:
     "handwriting_reviews": [],
     "masked_text": "Patient name: [NAME]",
     "entities": [{"kind": "NAME", "text": "Alex Morgan", "start": 14, "end": 25, "source": "field"}],
-    "regions": [{"kind": "NAME", "box": [100, 20, 250, 60], "scope": "word"}],
+    "regions": [{"kind": "NAME", "box": [100, 20, 250, 60], "scope": "word", "source": "ocr"}],
     "masked_image_base64": "…",
     "width": 1400,
     "height": 1550,
     "processing_ms": 1000,
     "low_confidence_lines": 0,
+    "unreadable_regions": 0,
+    "layout_mask_count": 0,
     "warnings": ["Review automatic masks before sharing. OCR can miss handwriting even when its confidence is high."]
   }]
 }
@@ -113,7 +120,9 @@ Successful response shape:
 
 The numeric values above are illustrative, not a speed claim. Automatic outputs return `needs_review`: high OCR confidence does not establish complete masking. Additional warnings identify low-confidence text, no detected text/PHI, or conservative line masking. `error` includes a message and no output image. A mixed batch returns HTTP 200 with each document's status. Request-level limits use 400/413, unsupported request types 415, missing fields 422, busy backend 429, and unavailable models 503. Text spans use Python Unicode character offsets into `extracted_text`; image boxes use oriented-image pixels. Region boxes bound each mask; the PNG is authoritative because a box can contain a small notch preserving neighbouring clinical ink. Returned masked entity kinds are `NAME`, `GEOGRAPHIC`, `PHONE`, `SSN` and `IDENTIFIER`. `DATE` remains an internal recognition category and is never returned as a mask under the selected policy.
 
-`raw_extracted_text` preserves the first OCR pass. `extracted_text` incorporates accepted crop readings. Each `handwriting_reviews` entry contains `kind` (`NAME` or `DATE`), `original`, `reading`, `alternatives`, `applied`, and a human-readable `reason`. An applied reading is still a suggestion to check, not a verified transcription. In the UI, **Check handwriting** shows these details beside the extracted information; it is hidden in the **Masked text** view because name suggestions contain unmasked information. Downloading the masked image does not embed these text fields.
+`raw_extracted_text` preserves the PP-OCRv6 pass. `extracted_text` incorporates accepted TrOCR readings. Each `handwriting_reviews` entry contains `kind` (a PHI kind or `TEXT` for general handwriting), `original`, `reading`, `alternatives`, `applied`, and a human-readable `reason`. An applied reading still needs checking. **Check handwriting** shows these details only beside the extracted information. Downloading the masked image does not embed these text fields.
+
+`regions[].scope` is `word`, `line`, or `field`. A `field` mask may have no corresponding text entity because its value was unreadable or not detected. Its `source` is `layout-field` or `layout-inferred`; normal OCR masks use `ocr`. `unreadable_regions` counts empty first-pass recognitions, even if TrOCR later recovers them. `layout_mask_count` counts additional opaque field masks, not all PHI spans found by layout. Image-only inferred masks do not invent extracted values or character offsets.
 
 ## Verification
 
@@ -131,7 +140,7 @@ flutter build web --release --no-web-resources-cdn
 
 The smoke test runs the real OCR weights twice, verifies name/address/phone masking on the fictional fixture, checks that dates, clinical instructions and state text remain, and saves a masked example and measured timings under ignored `.runtime/`.
 
-The [handwriting refinement evaluation](docs/handwriting-refinement-2026-10-23.md) records the current behavior: improved crop recognition, dates retained, 40 masked regions and 61 preserved regions passing on 12 readable images, with one unreadable image still flagged. The [initial evaluation](docs/evaluation-2026-10-23.md) and [patient/provider correction](docs/patient-provider-fix-2026-10-23.md) record historical results before the date policy changed. From the repository root, run `backend/.venv/Scripts/python.exe scripts/evaluate_handwriting.py`, optionally with `--api http://127.0.0.1:8000` to check the running REST service. Public inputs are downloaded into ignored `.runtime/evaluation/`; source hashes and independently selected regions are in `scripts/evaluation_cases.json`. The small passing regression set is not a general handwriting-accuracy claim.
+The [split validation notes](docs/split-ocr.md) describe this branch. The earlier evaluation documents record historical results and are not measurements of the new split. From the repository root, run `backend/.venv/Scripts/python.exe scripts/evaluate_handwriting.py`, optionally with `--api http://127.0.0.1:8000` to check the running REST service. Public inputs are downloaded into ignored `.runtime/evaluation/`; source hashes and independently selected regions are in `scripts/evaluation_cases.json`. The small regression set is not a general handwriting-accuracy benchmark.
 
 ## Data handling and limits
 
