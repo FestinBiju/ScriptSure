@@ -510,6 +510,7 @@ class _ResultViewState extends State<ResultView> {
   bool savingMask = false;
   String textTab = 'phi';
   String? maskError;
+  int? reviewIndex;
   Future<void> addMask(Rect rect) async {
     widget.onMaskBusy(true);
     setState(() {
@@ -539,6 +540,17 @@ class _ResultViewState extends State<ResultView> {
   @override
   Widget build(BuildContext context) {
     final result = widget.document.result!;
+    final area = reviewIndex != null && reviewIndex! < result.reviewAreas.length
+        ? result.reviewAreas[reviewIndex!]
+        : null;
+    final focusRegion = area != null && area.box.length == 4
+        ? Rect.fromLTRB(
+            (area.box[0] / result.width).clamp(0, 1),
+            (area.box[1] / result.height).clamp(0, 1),
+            ((area.box[2] + 1) / result.width).clamp(0, 1),
+            ((area.box[3] + 1) / result.height).clamp(0, 1),
+          )
+        : null;
     final imagePanel = Surface(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -583,8 +595,55 @@ class _ResultViewState extends State<ResultView> {
                 height: result.height,
                 editing: editing,
                 onMask: addMask,
+                focusRegion: focusRegion,
               ),
             ),
+            if (result.reviewAreas.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton.icon(
+                    onPressed: () =>
+                        setState(() => reviewIndex = area == null ? 0 : null),
+                    icon: const Icon(Icons.center_focus_strong, size: 18),
+                    label: Text(
+                      area == null
+                          ? 'Show areas to check (${result.reviewAreas.length})'
+                          : 'Hide highlight',
+                    ),
+                  ),
+                  if (area != null) ...[
+                    Text(
+                      'Area ${reviewIndex! + 1} of ${result.reviewAreas.length}',
+                    ),
+                    IconButton(
+                      tooltip: 'Previous review area',
+                      onPressed: () => setState(
+                        () => reviewIndex =
+                            (reviewIndex! - 1 + result.reviewAreas.length) %
+                            result.reviewAreas.length,
+                      ),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    IconButton(
+                      tooltip: 'Next review area',
+                      onPressed: () => setState(
+                        () => reviewIndex =
+                            (reviewIndex! + 1) % result.reviewAreas.length,
+                      ),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
+                ],
+              ),
+              if (area != null)
+                Text(
+                  area.reason,
+                  style: const TextStyle(fontSize: 12, color: muted),
+                ),
+            ],
             const SizedBox(height: 18),
             Wrap(
               spacing: 12,

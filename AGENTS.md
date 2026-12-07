@@ -26,8 +26,8 @@ branch or merge/publish it without a request.
    action when stopping. Keep implementation status separate from real-data
    validation status; insufficient data must not be reported as success.
 
-The current deliverable is the plan and build instructions. These documents guide
-subsequent implementation; their presence does not mean the architecture is built.
+Implementation is active. A first experimental path and evaluation harness now exist;
+the plan records which broader architecture and validation gates remain open.
 For a request to implement or continue the beta, proceed through actionable work
 without requesting approval again for routine local edits and checks. Data or
 policy questions should not stop independent engineering work.

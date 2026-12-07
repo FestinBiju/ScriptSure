@@ -5,6 +5,15 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Settings:
+    pipeline_mode: str = field(default_factory=lambda: os.getenv("OCR_PIPELINE", "legacy"))
+    beta_tile_size: int = 1280
+    beta_tile_overlap: int = 192
+    beta_max_tiles: int = 32
+    beta_max_regions: int = 512
+    beta_max_work_pixels: int = 50_000_000
+    beta_max_retries: int = 8
+    beta_max_variants: int = 16
+    beta_max_seconds: float = 45.0
     max_files: int = 20
     max_file_bytes: int = 15 * 1024 * 1024
     max_request_bytes: int = 80 * 1024 * 1024
@@ -42,3 +51,13 @@ class Settings:
     web_dir: Path = field(
         default_factory=lambda: Path(__file__).resolve().parents[2] / "frontend" / "build" / "web"
     )
+
+    def __post_init__(self):
+        if self.pipeline_mode not in {"legacy", "beta"}:
+            raise ValueError("OCR_PIPELINE must be legacy or beta")
+        if not 0 <= self.beta_tile_overlap < self.beta_tile_size or self.beta_tile_size < 64:
+            raise ValueError("Invalid beta tile geometry")
+        if min(self.beta_max_tiles, self.beta_max_regions, self.beta_max_work_pixels) < 1:
+            raise ValueError("Beta detection budgets must be positive")
+        if min(self.beta_max_retries, self.beta_max_variants) < 0 or self.beta_max_seconds <= 0:
+            raise ValueError("Invalid beta retry budget")

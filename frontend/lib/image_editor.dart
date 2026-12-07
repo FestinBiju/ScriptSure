@@ -41,12 +41,14 @@ class MaskImage extends StatefulWidget {
     required this.height,
     required this.editing,
     required this.onMask,
+    this.focusRegion,
   });
   final Uint8List bytes;
   final int width;
   final int height;
   final bool editing;
   final Future<void> Function(Rect rect) onMask;
+  final Rect? focusRegion;
   @override
   State<MaskImage> createState() => _MaskImageState();
 }
@@ -115,6 +117,26 @@ class _MaskImageState extends State<MaskImage> {
                   semanticLabel:
                       'Document with detected patient information masked',
                 ),
+                if (widget.focusRegion != null)
+                  Positioned.fromRect(
+                    rect: Rect.fromLTRB(
+                      widget.focusRegion!.left * size.width,
+                      widget.focusRegion!.top * size.height,
+                      widget.focusRegion!.right * size.width,
+                      widget.focusRegion!.bottom * size.height,
+                    ),
+                    child: IgnorePointer(
+                      child: Container(
+                        key: const ValueKey('review-region-highlight'),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Colors.deepOrange,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_start != null && _end != null)
                   Positioned.fromRect(
                     rect: Rect.fromPoints(

@@ -197,8 +197,10 @@ class Pipeline:
         if handwriting is not None:
             self.name += f" + {handwriting.name}"
         self.name += " + field layout"
+        if settings.pipeline_mode == "beta":
+            self.name += " + beta page recovery"
 
-    def process(self, data: bytes, filename: str) -> DocumentResult:
+    def process(self, data: bytes, filename: str, *, trace=None) -> DocumentResult:
         start = time.perf_counter()
         image = decode_image(data, self.settings)
         lines = self.ocr.extract(image)
@@ -216,6 +218,7 @@ class Pipeline:
         raw_lines, raw_entities = lines, entities
         unreadable = sum(not line.text.strip() for line in lines)
         field_regions = []
+        page_evidence = None
         for area in fields:
             if not area.polygon or (area.start < area.end and not area.inferred):
                 continue
@@ -236,20 +239,102 @@ class Pipeline:
                     source="layout-inferred" if area.inferred else "layout-field",
                 )
             )
+        if self.settings.pipeline_mode == "beta":
+            from .detection import recover_page
+            from .document_structure import carry_sensitive_text, check_name_anchors, extend_fields
+            from .segmentation import reconstruct_page
+
+            baseline_fields = fields
+            baseline_region_count = len(field_regions)
+            try:
+                page_evidence = recover_page(image, raw_lines, self.ocr, self.settings, fields)
+                hypotheses = reconstruct_page(
+                    image, page_evidence, self.ocr, self.settings.beta_max_regions
+                )
+                lines = page_evidence.lines
+                text = join_lines(lines)
+                fields = locate_fields(text, lines, image.size)
+                fields, relations, role_reviews = extend_fields(
+                    text, lines, fields, self.detector, image.size
+                )
+                page_evidence.review.extend(role_reviews)
+                entities = merge_entities(
+                    self.detector.analyze(text, lines=lines)
+                    + field_entities(text, fields)
+                    + carry_sensitive_text(raw_lines, raw_entities, lines),
+                    text,
+                )
+                entities, anchor_reviews = check_name_anchors(entities, lines, image.size)
+                entities = merge_entities(
+                    entities + carry_sensitive_text(raw_lines, raw_entities, lines), text
+                )
+                page_evidence.review.extend(anchor_reviews)
+                for area in fields:
+                    if area.polygon and area.start == area.end:
+                        box = padded_box(area.polygon, image.size)
+                        if area.inferred:
+                            x0, y0, x1, y1 = bounds(area.polygon)
+                            box = [
+                                max(0, math.floor(x0)),
+                                max(0, math.floor(y0)),
+                                min(image.width - 1, math.ceil(x1)),
+                                min(image.height - 1, math.ceil(y1)),
+                            ]
+                        field_regions.append(
+                            Region(
+                                kind=area.kind,
+                                box=box,
+                                scope="field",
+                                source="layout-inferred" if area.inferred else "layout-field",
+                            )
+                        )
+                if trace is not None:
+                    trace["hypotheses"] = hypotheses
+                    trace["relations"] = relations
+            except Exception as exc:
+                from .detection import PageEvidence
+                from .schemas import ReviewRegion
+
+                lines, text, entities, fields = raw_lines, raw_text, raw_entities, baseline_fields
+                field_regions = field_regions[:baseline_region_count]
+                page_evidence = PageEvidence(lines, raw_lines)
+                page_evidence.review.append(
+                    ReviewRegion(
+                        region_id="page-recovery-failed",
+                        box=[0, 0, image.width - 1, image.height - 1],
+                        stage="detection",
+                        reason="Page recovery was unavailable; check for missed writing.",
+                    )
+                )
+                if trace is not None:
+                    trace["recovery_error_type"] = type(exc).__name__
         if self.handwriting is not None:
             try:
                 revised, carried, reviews, handwriting_notes = self.handwriting.recognize(
                     image, text, lines, entities, fields
                 )
                 revised_text = join_lines(revised)
+                revised_fields = locate_fields(revised_text, revised, image.size)
+                if self.settings.pipeline_mode == "beta":
+                    from .document_structure import extend_fields
+
+                    revised_fields, _, _ = extend_fields(
+                        revised_text, revised, revised_fields, self.detector, image.size
+                    )
                 revised_entities = merge_entities(
                     carried
                     + self.detector.analyze(revised_text, lines=revised)
-                    + field_entities(
-                        revised_text, locate_fields(revised_text, revised, image.size)
-                    ),
+                    + field_entities(revised_text, revised_fields),
                     revised_text,
                 )
+                if page_evidence is not None:
+                    from .document_structure import check_name_anchors
+
+                    revised_entities, anchor_reviews = check_name_anchors(
+                        revised_entities, revised, image.size
+                    )
+                    revised_entities = merge_entities(revised_entities + carried, revised_text)
+                    page_evidence.review.extend(anchor_reviews)
                 lines, text, entities = revised, revised_text, revised_entities
             except Exception:
                 # Detection/layout masks still work if optional recognition fails.
@@ -308,6 +393,42 @@ class Pipeline:
             notes.append(
                 "Handwriting re-reading was unavailable for this image; the original OCR was kept."
             )
+        if page_evidence is not None:
+            from .schemas import ReviewRegion
+
+            for review in reviews:
+                if review.box is not None:
+                    page_evidence.review.append(
+                        ReviewRegion(
+                            region_id=review.region_id,
+                            box=review.box,
+                            stage="recognition",
+                            reason=review.reason,
+                        )
+                    )
+            for index, region in enumerate(regions):
+                if region.scope == "line":
+                    page_evidence.review.append(
+                        ReviewRegion(
+                            region_id=f"broad-mask-{index}",
+                            box=region.box,
+                            stage="mask",
+                            reason="This mask covers a full line; check nearby clinical text.",
+                        )
+                    )
+            unique_reviews = {}
+            for item in page_evidence.review:
+                unique_reviews.setdefault((tuple(item.box), item.stage, item.reason), item)
+            page_evidence.review = list(unique_reviews.values())
+            if page_evidence.review:
+                notes.append(
+                    "Some page areas need a closer check for missed or overlapping writing."
+                )
+            if page_evidence.coverage.budget_exhausted:
+                notes.append("The page recovery budget was reached; some areas remain unresolved.")
+            page_evidence.coverage.unresolved_regions = len(page_evidence.review)
+        if trace is not None:
+            trace.update({"lines": lines, "original_lines": raw_lines, "entities": entities})
         return DocumentResult(
             id=uuid4().hex,
             filename=filename,
@@ -325,6 +446,8 @@ class Pipeline:
             low_confidence_lines=low_confidence,
             unreadable_regions=unreadable,
             layout_mask_count=len(field_regions),
+            review_regions=page_evidence.review if page_evidence else [],
+            coverage=page_evidence.coverage if page_evidence else None,
             warnings=notes,
         )
 

@@ -80,6 +80,47 @@ Sources: [PaddleOCR PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR/blob/mai
 
 PowerShell example: `$env:OCR_MODEL_SIZE = 'medium'`, then restart the server. Environment variables are read at startup; `.env` files are not loaded automatically.
 
+## Experimental PHI beta 2
+
+The `codex/phi-beta-2` branch adds an opt-in page recovery path. Set
+`OCR_PIPELINE=beta` before starting the backend; the default remains `legacy`.
+The beta adds overlapping PPOCR tiles, source-coordinate transforms, local detection
+retries, separation of distinct ink lines, fragment joining, supported field
+continuations, and additional TrOCR crop checks. Ambiguous regions are linked to
+highlights in the image review UI. Those highlights do not change exported pixels.
+
+This is an initial implementation, not completion of the architecture or an accuracy
+guarantee. Curved/touching lines, mirrored show-through, unknown roles, and precise
+masking within mixed clinical/PHI lines remain difficult. See the
+[build plan](docs/phi-beta-2-plan.md) and
+[measured checkpoint results](docs/phi-beta-2-checkpoint-2026-12-07.md).
+
+For the cached TrOCR small checkpoint used in the local comparisons, launch from
+`backend/` with its optional tokenizer dependency preserved:
+
+```powershell
+uv sync --frozen --python 3.11 --extra trocr-small
+$env:OCR_PIPELINE = 'beta'
+$env:TROCR_MODEL = (Resolve-Path .models/trocr-small-handwritten).Path
+uv run --no-sync uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+This example requires the checkpoint to exist locally. Other checkpoints can use
+their existing `TROCR_MODEL` setting. Set `OCR_PIPELINE=legacy` to return to the
+original path. The standard launch script synchronizes only default dependencies;
+use the command above when selecting the optional small tokenizer.
+
+Beta responses add `review_regions` (source-image boxes, stage, and review reason)
+and `coverage` (tile/retry counts and unresolved/budget status). Legacy responses
+return an empty region list and null coverage. `handwriting_reviews` can also include
+`region_id` and `box`. Existing image, text, entities, and masking fields remain.
+
+Detection budgets are configured on `Settings`: 1,280-pixel tiles with 192-pixel
+overlap, at most 32 tiles, 512 detection regions, 50 million additional detection
+pixels, and eight local retries. The 45-second detection budget is checked between
+calls; it is not a hard deadline for the complete pipeline or an in-flight model
+call. Additional TrOCR crop variants are capped at 16, alongside `TROCR_MAX_LINES`.
+
 ## REST API
 
 Interactive API documentation: http://127.0.0.1:8000/docs

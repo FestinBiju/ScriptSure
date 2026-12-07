@@ -24,6 +24,9 @@ class Line:
     words: list[Word] = field(default_factory=list)
     start: int = 0
     end: int = 0
+    region_id: str = ""
+    provenance: str = "page"
+    block_id: str = ""
 
 
 class Entity(BaseModel):
@@ -48,6 +51,25 @@ class HandwritingReview(BaseModel):
     alternatives: list[str] = []
     applied: bool = False
     reason: str
+    region_id: str = ""
+    box: list[int] | None = None
+
+
+class ReviewRegion(BaseModel):
+    region_id: str
+    box: list[int]
+    stage: Literal["detection", "segmentation", "recognition", "role", "mask"]
+    reason: str
+
+
+class CoverageSummary(BaseModel):
+    tiles_planned: int = 0
+    tiles_processed: int = 0
+    tiles_failed: int = 0
+    regions_detected: int = 0
+    retry_attempts: int = 0
+    unresolved_regions: int = 0
+    budget_exhausted: bool = False
 
 
 class DocumentResult(BaseModel):
@@ -69,6 +91,8 @@ class DocumentResult(BaseModel):
     unreadable_regions: int = 0
     layout_mask_count: int = 0
     warnings: list[str] = []
+    review_regions: list[ReviewRegion] = []
+    coverage: CoverageSummary | None = None
 
 
 class BatchResponse(BaseModel):

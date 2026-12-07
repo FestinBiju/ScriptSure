@@ -19,6 +19,9 @@ dependencies = [
   "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
 ]
 
+[project.optional-dependencies]
+trocr-small = ["sentencepiece==0.2.2"]
+
 [dependency-groups]
 dev = ["httpx==0.28.1", "pytest==9.1.1", "ruff==0.17.2"]
 

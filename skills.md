@@ -15,8 +15,9 @@ an automatically discovered skill entrypoint. AGENTS.md explicitly routes here.
 | Place masks and explain unresolved regions | Masking, integration, and review | `backend/app/pipeline.py`, `backend/app/mask_edges.py`, `backend/app/schemas.py`, `frontend/lib/` |
 | Verify readiness | Measure and close a milestone | Backend tests, real-model evaluation, frontend checks, plan evidence ledger |
 
-Proposed modules in the plan do not exist yet. Inspect current interfaces before
-adding them. `backend/app/refinement.py` contains legacy ensemble code; the active
+Geometry, evaluation, detection, segmentation, and document-structure modules now
+exist. Candidate and quality modules remain proposed; inspect current interfaces
+before adding them. `backend/app/refinement.py` contains legacy ensemble code; the active
 loader uses `HandwritingRecognizer` from `handwriting.py`. Do not accidentally
 implement the beta in the inactive ensemble path.
 
@@ -49,8 +50,37 @@ small to base halfway through a comparison or assume the default checkpoint is
 the one previously validated. Model initialization/download can be expensive;
 reuse loaded readers and do not rerun full evaluation without a relevant change.
 
-The future beta evaluator and pipeline-mode flags described in the plan must be
-implemented before being used; the commands above are the existing interface.
+## Beta evaluator
+
+`scripts/evaluate_beta.py` now accepts an `EvaluationCorpus` JSON file validated by
+`backend/app/evaluation.py`. It rejects overlapping patient splits and development-
+exposed test pages. Run from the repository root, using a new output directory:
+
+```powershell
+backend/.venv/Scripts/python.exe scripts/prepare_beta_corpus.py datasets/handwritten_phi_v1 --output .runtime/phi-beta-2/development-corpus.json
+backend/.venv/Scripts/python.exe scripts/evaluate_beta.py .runtime/phi-beta-2/development-corpus.json --validate-only
+backend/.venv/Scripts/python.exe scripts/evaluate_beta.py .runtime/phi-beta-2/development-corpus.json --pipeline beta --trocr-model backend/.models/trocr-small-handwritten --output .runtime/phi-beta-2/new-beta-run
+```
+
+Preparation refuses to overwrite a manifest. It creates a development-only view,
+retains original annotations, records missing transcriptions, and applies the
+application's date policy during scoring. Run the same corpus with `--pipeline legacy`
+and a separate output directory for comparison. The explicit flag overrides the
+`OCR_PIPELINE` environment variable. Reports include source/model fingerprints,
+configuration, memory, timings, field coverage, preservation damage, review counts,
+and processing failures. A processed artifact is not a successful de-identification.
+
+`--diagnostic gold-lines`, `gold-text`, and `gold-phi` isolate the legacy downstream
+stages using supplied reference annotations. They are tested with fictional data;
+the local real-page corpus has no line/transcription truth. These modes reject
+`--pipeline beta` rather than mislabel a reference-input run as a full beta run.
+`gold-text` and `gold-phi` do not initialize OCR weights.
+
+For cached TrOCR small, install `uv sync --frozen --extra trocr-small` from `backend/`
+and use the environment's Python or `uv run --no-sync` so a later default sync does
+not remove its optional `sentencepiece` dependency.
+
+## Frontend and instruction checks
 
 For frontend/API contract or rendering changes, run from `frontend/`:
 

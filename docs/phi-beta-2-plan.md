@@ -16,8 +16,9 @@ manual masks, and exports. New OCR model families, cloud recognition, deployment
 and model fine-tuning are outside the initial implementation. Fine-tuning is a later
 decision if correctly segmented crops still fail and sufficient labeled data exists.
 
-Planning setup is complete when M0 is checked. Implementation and real-data
-validation have separate gates; neither is currently complete.
+Planning setup is complete. The first experimental implementation is active behind
+`OCR_PIPELINE=beta`; `legacy` remains the default. Implementation and real-data
+validation have separate gates. The complete planned architecture is not finished.
 
 ## Known starting constraints
 
@@ -95,17 +96,17 @@ responsibilities; these names do not require empty scaffolds.
 
 Depends on M0. This is the first implementation milestone.
 
-- [ ] Run current backend checks and real-model smoke/evaluation with the actual
+- [x] Run current backend checks and real-model smoke/evaluation with the actual
   available, pinned checkpoint. Record environment failures separately.
-- [ ] Save a frozen baseline/configuration under `.runtime/phi-beta-2/`; preserve
+- [x] Save a frozen baseline/configuration under `.runtime/phi-beta-2/`; preserve
   the baseline commit and outputs so later comparisons do not depend on changed code.
-- [ ] Add an evaluation schema for independently annotated line polygons,
+- [x] Add an evaluation schema for independently annotated line polygons,
   transcriptions, PHI occurrences/roles, preservation areas, and ignore regions.
   Keep original region labels immutable and derive explicit evaluation-policy views.
-- [ ] Add the three diagnostic substitutions: reference line crops, reference text
+- [x] Add the three diagnostic substitutions: reference line crops, reference text
   with spatial links, and reference PHI regions/spans. Support missing annotations
   explicitly rather than fabricating ground truth.
-- [ ] Add fictional fixtures for geometry/contracts and inventory representative
+- [x] Add fictional fixtures for geometry/contracts and inventory representative
   local full-page failures. Distinguish real handwriting from script-font fixtures.
 - [ ] Define patient-disjoint development/validation/test manifests; also separate
   writers/templates/institutions where metadata permits. Record missing metadata
@@ -122,10 +123,10 @@ Depends on M1's evaluation schema; data collection may continue independently.
 
 - [ ] Introduce typed records for regions, transforms, hypotheses, candidates,
   decisions, and review reasons while preserving the current API contract.
-- [ ] Implement crop/tile/rotation transforms and safe source-coordinate validation.
-- [ ] Add a reversible internal legacy/beta pipeline selector and stage diagnostics;
+- [x] Implement crop/tile/rotation transforms and safe source-coordinate validation.
+- [x] Add a reversible internal legacy/beta pipeline selector and stage diagnostics;
   keep the legacy default until beta promotion gates pass.
-- [ ] Separate proposed mask evidence from committed masks without weakening legacy
+- [x] Separate proposed mask evidence from committed masks without weakening legacy
   mask union. Keep original image pixels as the only export rendering source.
 
 Acceptance: source-coordinate round trips within one pixel on deterministic fixtures,
@@ -135,12 +136,12 @@ no invalid masks, and unchanged legacy behavior with the selector disabled.
 
 Depends on M2.
 
-- [ ] Implement whole-page plus overlapping tiled PPOCR detection, with original
+- [x] Implement whole-page plus overlapping tiled PPOCR detection, with original
   resolution crops and explicit configurable tile/pixel budgets.
 - [ ] Reconcile duplicates and tile-edge fragments without joining adjacent lines.
-- [ ] Retain empty recognitions and expose ink-bearing regions not covered by
+- [x] Retain empty recognitions and expose ink-bearing regions not covered by
   detections as uncertainty candidates. Exclude obvious rules/noise where supported.
-- [ ] Retry detection locally for justified gaps, including inferred patient fields;
+- [x] Retry detection locally for justified gaps, including inferred patient fields;
   do not require an existing recognized line to enter the recovery path.
 - [ ] Add regressions for small writing, tile seams, page edges, rotated views,
   faint ink, duplicate detections, stamps, and detector failures.
@@ -154,9 +155,9 @@ lists omitted coverage instead of silently truncating the document.
 Depends on M3.
 
 - [ ] Group local writing blocks using geometry and available anchor evidence.
-- [ ] Join same-line fragments using local baseline and spacing evidence; split
+- [x] Join same-line fragments using local baseline and spacing evidence; split
   multiline regions using detector and ink evidence together.
-- [ ] Rectify individual lines and retain ascenders/descenders through bounded padding.
+- [x] Rectify individual lines and retain ascenders/descenders through bounded padding.
 - [ ] Retain bounded alternatives for touching, slanted, or uncertain lines. Never
   assume a global deskew or a horizontal projection solves every handwritten block.
 - [ ] Test uneven baselines, indentation, changing slope, wrapped fields, adjacent
@@ -172,11 +173,11 @@ Depends on M4.
 
 - [ ] Keep PPOCR and TrOCR candidates with model/variant provenance; route sensitive
   and segmentation-uncertain crops even when PPOCR confidence is high.
-- [ ] Add bounded original/padded/contrast variants only when useful; keep default
+- [x] Add bounded original/padded/contrast variants only when useful; keep default
   preprocessing for paired baseline comparisons and evaluate each change separately.
-- [ ] Implement deterministic candidate assessment using agreement, crop stability,
+- [ ] Complete deterministic candidate assessment using agreement, crop stability,
   truncation, repetition, format evidence, and preservation of numbers/units.
-- [ ] Keep unknown/ambiguous readings reviewable. Do not splice candidates, average
+- [x] Keep unknown/ambiguous readings reviewable. Do not splice candidates, average
   incompatible raw confidences, or normalize unfamiliar names into familiar names.
 - [ ] Calibrate only if enough independent labeled validation crops exist; otherwise
   retain explicitly heuristic evidence tiers and record calibration as deferred.
@@ -214,9 +215,9 @@ Depends on M3–M6.
   across re-reading and inference failures. Report overlapping sensitive/clinical ink.
 - [ ] Implement stage-specific retries with per-page tile/crop/time/attempt budgets,
   deduplication, no-progress detection, and an explicit terminal unresolved state.
-- [ ] Add region-linked review reasons and coverage counts to the API without removing
+- [x] Add region-linked review reasons and coverage counts to the API without removing
   current fields. Keep unreadable/no-text/partial-processing outputs as needs-review.
-- [ ] Update Flutter to focus review on missed/uncertain regions, competing readings,
+- [x] Update Flutter to focus review on missed/uncertain regions, competing readings,
   role ambiguity, and broad masks. Preserve manual masks, batch handling, and exports.
 - [ ] Verify opaque PNG/ZIP pixels, unchanged preservation regions, neutral filenames,
   metadata handling, and failure fallback end to end.
@@ -246,6 +247,38 @@ independent data is insufficient, report "implementation complete; validation op
 and retain the legacy default. Do not describe that state as a completed accuracy gain.
 
 ## Metrics and release gates
+
+### First implementation checkpoint — 2026-12-07
+
+Implemented modules: `geometry.py`, `evaluation.py`, `detection.py`,
+`segmentation.py`, and `document_structure.py`. The existing OCR adapters now expose
+detection-only and supplied-polygon recognition. Pipeline integration retains the
+first-pass masks and falls back to them if page recovery fails. The new evaluator
+stores model/source fingerprints and local evidence; private inputs remain ignored.
+
+The checked M4 items cover separated ink bands and nearby fragments, not a general
+solution for curved/touching writing. M5 currently uses original and padded crop
+variants, agreement/repetition/truncation checks, and exact existing numeric-token
+preservation. Comprehensive unit and identifier-format guards, contrast variants,
+and calibration remain open.
+New name hypotheses with uncertain roles are review proposals; established first-pass
+sensitivity remains protected. The 0.8 label-support threshold is a heuristic, not
+a calibrated probability. Full block reconstruction, candidate provenance contracts,
+reliable word alignment for changed mixed lines, and stage ablations remain open.
+
+The real-data development corpus contains ten previously reviewed pages. Its former
+test pages are explicitly marked development-exposed in the derived manifest. No
+independent validation/test partition or reference handwriting transcripts are
+available. The three reference-input diagnostics have been exercised with fictional
+annotations; the CLI explicitly restricts them to the legacy downstream path.
+
+Initial verification: 174 backend tests and Ruff pass; Flutter analysis, 11 tests,
+and release web build pass. The latest beta smoke test passes and all 12 readable
+legacy image-regression cases pass; the known unreadable case remains unsuccessful.
+The [checkpoint report](phi-beta-2-checkpoint-2026-12-07.md) records paired full-page
+measurements: 33,026 to 27,933 exposed annotated PHI pixels, 28 to 27 incomplete
+fields out of 30, and unchanged preservation damage at 46,474 pixels. The release
+gates remain unmet; all ten outputs still require review.
 
 Freeze metric definitions, corpus manifests, and acceptance rules before evaluating
 the beta on held-out data. Report paired per-page changes and aggregate denominators.
@@ -294,12 +327,17 @@ pages. Do not invent a target accuracy percentage or a statistically supported g
 | Date | Milestone | Evidence | Status |
 | --- | --- | --- | --- |
 | 2026-12-07 | M0 | Branch verified; skill-creator `quick_validate.py` passed; all four documents passed local-link, fenced-block, and whitespace checks | Planning setup complete; implementation not started |
+| 2026-12-07 | M1 | Frozen source/checkpoint hashes and fresh 139-test baseline under `.runtime/phi-beta-2/baseline-20261207/`; corpus contracts and three diagnostic modes implemented | Engineering foundation verified; independent annotations/splits open |
+| 2026-12-07 | M2–M7 | Experimental page recovery, line reconstruction, field evidence checks, crop variants, mask fallback, review API/UI; 174 backend and 11 Flutter tests pass | First implementation only; unchecked architecture items remain open |
+| 2026-12-07 | M8 development checkpoint | Paired `legacy-final` / `beta-final` reports use matching source/model/corpus hashes; see [aggregate report](phi-beta-2-checkpoint-2026-12-07.md) for denominators, CPU latency/memory, and remaining errors | Limited development improvement; no promotion or generalization claim |
 
 For subsequent entries record: code/config revision, command, result, dataset and
 policy, checkpoint, hardware, artifact path, and any unresolved gate. Do not copy
 patient text into this ledger.
 
-**Next action:** for the next implementation request, start M1 by inventorying the
-Python environment and cached models, running the existing checks, and freezing an
-explicitly configured baseline. No application behavior changed during M0, so
-application tests and OCR accuracy checks were not rerun for this documentation step.
+**Next action:** implement block-local field relationships for wrapped addresses
+and identifiers, then extend uncertain line hypotheses and candidate provenance.
+Use the measured failures and preserve clinical boundaries. Keep beta opt-in until
+the promotion gates pass. Continue
+independent engineering while collecting adjudicated line transcriptions and a
+fresh validation/test partition; do not tune on a claimed held-out test set.

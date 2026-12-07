@@ -8,8 +8,9 @@ from difflib import SequenceMatcher
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
+from .detection import source_box
 from .layout import PURE_LABEL, FieldArea
 from .phi import DATES, FIELD
 from .refinement import Target, apply_readings
@@ -140,7 +141,11 @@ def targets_for(lines, fields, settings):
         confidence = min(
             [line.confidence] + [w.confidence for w in words if w.confidence is not None]
         )
-        if confidence >= 0.98 and settings.trocr_route != "all":
+        if (
+            confidence >= 0.98
+            and settings.trocr_route != "all"
+            and settings.pipeline_mode != "beta"
+        ):
             continue
         targets.append(
             CropTarget(
@@ -157,7 +162,11 @@ def targets_for(lines, fields, settings):
     for index, line in enumerate(lines):
         if index in covered or PURE_LABEL.fullmatch(line.text.strip()) or FIELD.search(line.text):
             continue
-        if line.confidence < settings.handwriting_confidence or settings.trocr_route == "all":
+        if (
+            line.confidence < settings.handwriting_confidence
+            or settings.trocr_route == "all"
+            or (settings.pipeline_mode == "beta" and line.provenance != "page")
+        ):
             targets.append(
                 CropTarget(
                     index, 0, len(line.text), line.polygon, "TEXT", line.text, line.confidence
@@ -191,6 +200,12 @@ def safe_reading(target: CropTarget, reading: Reading, settings):
         return False
     if target.confidence >= 0.94:
         return False  # Keep a confident first reading; show disagreement for review.
+    if settings.pipeline_mode == "beta":
+        # Whole numeric tokens, not substring membership: 5 is not preserved by 15.
+        numbers = re.findall(r"\d+(?:[.,/]\d+)*", target.original)
+        revised_numbers = re.findall(r"\d+(?:[.,/]\d+)*", reading.text)
+        if numbers and numbers != revised_numbers:
+            return False
     # The handwriting reader must not turn a clinical instruction into a new
     # demographic label, or change a clearly printed date in a mixed line.
     if FIELD.search(reading.text) or PURE_LABEL.fullmatch(reading.text.strip()):
@@ -234,14 +249,44 @@ class HandwritingRecognizer:
             notes.append("The handwriting line limit was reached; remaining text uses PP-OCRv6.")
         if not targets:
             return lines, entities, [], notes
-        readings = self.reader.read([crop_line(image, t.polygon) for t in targets])
+        crops = [crop_line(image, t.polygon) for t in targets]
+        readings = self.reader.read(crops)
         if len(readings) != len(targets):
             raise ValueError("Incomplete handwriting recognition")
+        variants = {}
+        if self.settings.pipeline_mode == "beta":
+            indices = [
+                i
+                for i, (target, reading) in enumerate(zip(targets, readings, strict=True))
+                if reading.text != target.original
+            ][: self.settings.beta_max_variants]
+            if indices:
+                padded = [
+                    ImageOps.expand(crops[i], border=max(3, crops[i].height // 8), fill="white")
+                    for i in indices
+                ]
+                try:
+                    values = self.reader.read(padded)
+                    if len(values) != len(indices):
+                        raise ValueError("Incomplete variant recognition")
+                    variants = dict(zip(indices, values, strict=True))
+                except Exception:
+                    notes.append(
+                        "Additional handwriting checks were unavailable; verify disagreements."
+                    )
         edits, reviews = [], []
-        for target, reading in zip(targets, readings, strict=True):
+        for index, (target, reading) in enumerate(zip(targets, readings, strict=True)):
             if reading.text == target.original:
                 continue
             applied = safe_reading(target, reading, self.settings)
+            if self.settings.pipeline_mode == "beta":
+                variant = variants.get(index)
+                applied = (
+                    applied
+                    and variant is not None
+                    and variant.text.casefold() == reading.text.casefold()
+                    and safe_reading(target, variant, self.settings)
+                )
             reason = (
                 "TrOCR read this uncertain crop; compare the transcription with the image."
                 if applied
@@ -254,7 +299,17 @@ class HandwritingRecognizer:
                 alternatives=([reading.text] if reading.text and not applied else []),
                 applied=applied,
                 reason=reason,
+                region_id=lines[target.line_index].region_id,
+                box=(
+                    source_box(target.polygon, image.size)
+                    if self.settings.pipeline_mode == "beta"
+                    else None
+                ),
             )
+            if self.settings.pipeline_mode == "beta" and not applied and index in variants:
+                other = variants[index].text
+                if other and other not in {review.original, *review.alternatives}:
+                    review.alternatives.append(other)
             reviews.append(review)
             if applied:
                 edits.append((target, review, reading.confidence))
