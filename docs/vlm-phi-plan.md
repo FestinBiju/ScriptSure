@@ -138,7 +138,7 @@ API/application shell and preserve export semantics.
 
 - [x] Create an isolated `VLM-phi` worktree directly from the verified `PHI-mask` head.
 - [x] Write root AGENTS/skills instructions, this plan, and the discoverable VLM skill.
-- [ ] Validate documents and skill; publish this setup to GitHub and verify the remote head.
+- [x] Validate documents and skill; publish this setup to GitHub and verify the remote head.
 
 ### V1 — Freeze baseline, policy, and evaluation contracts
 
@@ -271,13 +271,13 @@ demo does not close V7.
 
 | Date | Stage | Evidence | Status |
 | --- | --- | --- | --- |
-| 2026-12-07 | V0 | Verified GitHub `PHI-mask` head and created isolated worktree from `5405457`; VLM-specific plan and instructions | Setup being validated; no VLM implementation or accuracy measurements |
+| 2026-12-07 | V0 | Verified source `5405457`; isolated worktree; skill validator and all five documents' links/fences/whitespace pass; setup commit `2893360` pushed and GitHub head verified; earlier beta checkout remains clean at `db69359` | Planning setup complete; no VLM implementation or accuracy measurements |
 
 Future entries include code/model/prompt/policy hashes, command, corpus/split, actual
 result, hardware, private local evidence path, and unresolved gate. Do not copy patient
 content into this ledger. Historical beta measurements are not VLM results.
 
-**Next action:** complete V0 verification/publication, then begin V1 by running the
-inherited baseline in this worktree's own environment and establishing the local
+**Next action:** begin V1 by running the inherited baseline in this worktree's own
+environment and establishing the local
 evaluation contracts. Proceed to V2 local model provisioning and offline inference
 while independent annotations are collected.
