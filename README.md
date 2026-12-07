@@ -1,5 +1,12 @@
 # ScriptSure
 
+> **VLM-phi research branch.** This branch starts directly from `PHI-mask` and plans
+> a fully local VLM approach to contextual patient-information masking and precise
+> boundaries. It is separate from the PPOCR/TrOCR beta experiments. The VLM runtime
+> is not implemented yet; the application and run commands below are the inherited
+> OCR baseline. Begin with [AGENTS.md](AGENTS.md), [skills.md](skills.md), and the
+> [VLM build plan](docs/vlm-phi-plan.md). Planning completion is not model validation.
+
 A minimal Flutter web app with a local FastAPI REST backend. Upload one image or a batch to automatically extract and mask patient information, then review the masks and download PNG images or a ZIP.
 
 **English documents.** Accepts PNG, JPEG and still WebP images, including printed, handwritten and mixed content. Up to 20 images, 15 MB each, 24 megapixels per image, and 80 MB per batch. PDFs and multipage/animated images are not supported.
