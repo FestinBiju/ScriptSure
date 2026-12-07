@@ -2,6 +2,59 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
+/// An explicit user correction restores original pixels in the chosen rectangle.
+/// Previously added manual masks remain opaque, even when they overlap it.
+Future<Uint8List> restorePixelArea(
+  Uint8List currentBytes,
+  Uint8List originalBytes,
+  Rect normalized,
+  List<Rect> manualMasks,
+) async {
+  final currentCodec = await ui.instantiateImageCodec(currentBytes);
+  final originalCodec = await ui.instantiateImageCodec(originalBytes);
+  final current = (await currentCodec.getNextFrame()).image;
+  final original = (await originalCodec.getNextFrame()).image;
+  try {
+    if (current.width != original.width || current.height != original.height) {
+      throw StateError('Image orientation differs; restoring is unavailable.');
+    }
+    Rect pixels(Rect area) => Rect.fromLTRB(
+      (area.left * current.width).floorToDouble(),
+      (area.top * current.height).floorToDouble(),
+      (area.right * current.width).ceilToDouble(),
+      (area.bottom * current.height).ceilToDouble(),
+    );
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawImage(current, Offset.zero, Paint());
+    canvas.save();
+    canvas.clipRect(pixels(normalized), doAntiAlias: false);
+    canvas.drawColor(Colors.white, BlendMode.srcOver);
+    canvas.drawImage(original, Offset.zero, Paint());
+    canvas.restore();
+    for (final mask in manualMasks) {
+      canvas.drawRect(
+        pixels(mask),
+        Paint()
+          ..color = Colors.black
+          ..isAntiAlias = false,
+      );
+    }
+    final picture = recorder.endRecording();
+    final output = await picture.toImage(current.width, current.height);
+    final data = await output.toByteData(format: ui.ImageByteFormat.png);
+    final result = Uint8List.fromList(data!.buffer.asUint8List());
+    output.dispose();
+    picture.dispose();
+    return result;
+  } finally {
+    current.dispose();
+    original.dispose();
+    currentCodec.dispose();
+    originalCodec.dispose();
+  }
+}
+
 /// Flattens each manual mask into the exported pixels.
 Future<Uint8List> applyPixelMask(Uint8List bytes, Rect normalized) async {
   final codec = await ui.instantiateImageCodec(bytes);
@@ -41,12 +94,14 @@ class MaskImage extends StatefulWidget {
     required this.height,
     required this.editing,
     required this.onMask,
+    this.focusRegion,
   });
   final Uint8List bytes;
   final int width;
   final int height;
   final bool editing;
   final Future<void> Function(Rect rect) onMask;
+  final Rect? focusRegion;
   @override
   State<MaskImage> createState() => _MaskImageState();
 }
@@ -115,6 +170,26 @@ class _MaskImageState extends State<MaskImage> {
                   semanticLabel:
                       'Document with detected patient information masked',
                 ),
+                if (widget.focusRegion != null)
+                  Positioned.fromRect(
+                    rect: Rect.fromLTRB(
+                      widget.focusRegion!.left * size.width,
+                      widget.focusRegion!.top * size.height,
+                      widget.focusRegion!.right * size.width,
+                      widget.focusRegion!.bottom * size.height,
+                    ),
+                    child: IgnorePointer(
+                      child: Container(
+                        key: const ValueKey('review-region-highlight'),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Colors.deepOrange,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_start != null && _end != null)
                   Positioned.fromRect(
                     rect: Rect.fromPoints(

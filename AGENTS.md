@@ -25,8 +25,9 @@ weights is acceptable; do not change a shared cache or environment.
 Read [the build plan](docs/vlm-phi-plan.md), [skills.md](skills.md), and the linked
 [repository skill](.agents/skills/vlm-phi/SKILL.md). The plan owns milestone status,
 evidence, open decisions, and the next action. The skill owns reusable procedures.
-This setup contains instructions and a plan; the VLM implementation is not yet built.
-The inherited application still runs the original OCR pipeline.
+The implementation lives under `backend/app/vlm/`; `scripts/run_vlm.py` selects the
+VLM API on port 8001. Original launchers/default mode retain the OCR comparator.
+Consult the plan ledger for measured validation status.
 
 For implementation requests, complete the next actionable work and relevant checks,
 update the evidence ledger, and continue without asking again for routine local
@@ -39,8 +40,8 @@ the version complete merely because a server runs or a few examples look correct
 - VLM inference receives image pixels: whole-page context plus bounded detailed
   crops. It is the contextual PHI/role decision layer, not a text-only classifier
   downstream of a compulsory OCR transcript.
-- Keep `legacy`, `vlm-direct`, and `vlm-grounded` experiments distinct. These are
-  proposed modes until implemented. In the grounded mode, PPOCR can provide geometry
+- Keep `legacy`, `vlm-direct`, and `vlm-grounded` experiments distinct. Select with
+  `PHI_PIPELINE` at startup. In the grounded mode, PPOCR can provide geometry
   or supporting text; its rules must not silently become the final PHI authority.
   OCR failure must not veto a visually supported VLM candidate.
 - Every candidate refers to an occurrence and visible region, with type, role,

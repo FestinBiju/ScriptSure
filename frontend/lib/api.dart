@@ -41,7 +41,7 @@ class PhiApi {
       final response = await (() async {
         final streamed = await _client.send(request);
         return http.Response.fromStream(streamed);
-      })().timeout(const Duration(minutes: 3));
+      })().timeout(const Duration(minutes: 6));
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode != 200) {
         throw ApiException(

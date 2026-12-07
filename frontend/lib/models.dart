@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 enum UploadStatus { queued, processing, complete, error }
 
@@ -40,6 +41,10 @@ class MaskResult {
     required this.width,
     required this.height,
     this.handwritingReviews = const [],
+    this.reviewAreas = const [],
+    this.pipelineMode = 'legacy',
+    this.textScope = 'transcription',
+    this.needsReview = true,
   });
   factory MaskResult.fromJson(Map<String, dynamic> json) => MaskResult(
     image: base64Decode(json['masked_image_base64'] as String),
@@ -55,6 +60,12 @@ class MaskResult {
     handwritingReviews: (json['handwriting_reviews'] as List? ?? [])
         .map((e) => HandwritingReview.fromJson(e as Map<String, dynamic>))
         .toList(),
+    reviewAreas: (json['review_regions'] as List? ?? [])
+        .map((e) => ReviewArea.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    pipelineMode: json['pipeline_mode'] as String? ?? 'legacy',
+    textScope: json['text_scope'] as String? ?? 'transcription',
+    needsReview: json['status'] != 'completed',
   );
   Uint8List image;
   final String text;
@@ -65,7 +76,25 @@ class MaskResult {
   final int width;
   final int height;
   final List<HandwritingReview> handwritingReviews;
+  final List<ReviewArea> reviewAreas;
+  final String pipelineMode;
+  final String textScope;
+  final bool needsReview;
   int manualMasks = 0;
+  bool imageEdited = false;
+  final List<Rect> manualRegions = [];
+}
+
+class ReviewArea {
+  ReviewArea({required this.id, required this.box, required this.reason});
+  factory ReviewArea.fromJson(Map<String, dynamic> json) => ReviewArea(
+    id: json['region_id'] as String,
+    box: (json['box'] as List).map((value) => (value as num).toInt()).toList(),
+    reason: json['reason'] as String,
+  );
+  final String id;
+  final List<int> box;
+  final String reason;
 }
 
 class HandwritingReview {

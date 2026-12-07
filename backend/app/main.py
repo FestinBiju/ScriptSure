@@ -54,21 +54,27 @@ def create_app(pipeline: Pipeline | None = None, settings: Settings | None = Non
     async def lifespan(app):
         app.state.pipeline = pipeline
         app.state.model_error = False
-        app.state.slots = asyncio.Semaphore(2)
+        app.state.slots = asyncio.Semaphore(2 if settings.pipeline_mode == "legacy" else 1)
 
         async def initialize():
             try:
                 app.state.pipeline = await run_in_threadpool(load_pipeline, settings)
-            except Exception:
+            except Exception as exc:
                 app.state.model_error = True
-                logger.exception("OCR model initialization failed")
+                logger.error("Model initialization failed (%s)", type(exc).__name__)
 
         task = asyncio.create_task(initialize()) if pipeline is None else None
         yield
         if task and not task.done():
             task.cancel()
 
-    app = FastAPI(title="ScriptSure API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="ScriptSure API",
+        version="0.2.0",
+        lifespan=lifespan,
+        docs_url="/docs" if settings.pipeline_mode == "legacy" else None,
+        redoc_url="/redoc" if settings.pipeline_mode == "legacy" else None,
+    )
     app.add_middleware(RequestLimitMiddleware, limit=settings.max_request_bytes)
     app.add_middleware(
         CORSMiddleware,
@@ -83,16 +89,37 @@ def create_app(pipeline: Pipeline | None = None, settings: Settings | None = Non
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
+        if settings.pipeline_mode != "legacy":
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; connect-src 'self'; "
+                "script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; "
+                "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+            )
         return response
 
     @app.get("/api/health")
     async def health():
         ready = app.state.pipeline is not None
         failed = app.state.model_error
+        runtime = {}
+        if ready and settings.pipeline_mode != "legacy":
+            try:
+                runtime = await run_in_threadpool(app.state.pipeline.readiness)
+            except Exception:
+                ready, failed = False, True
         return JSONResponse(
             {
                 "status": "ready" if ready else "error" if failed else "loading",
-                "model": app.state.pipeline.name if ready else f"PP-OCRv6 {settings.model_size}",
+                "model": app.state.pipeline.name
+                if ready
+                else (
+                    f"PP-OCRv6 {settings.model_size}"
+                    if settings.pipeline_mode == "legacy"
+                    else "Local VLM unavailable"
+                ),
+                "pipeline_mode": settings.pipeline_mode,
+                "runtime": runtime,
                 "language": "English",
                 "max_files": settings.max_files,
                 "max_file_bytes": settings.max_file_bytes,
@@ -104,7 +131,7 @@ def create_app(pipeline: Pipeline | None = None, settings: Settings | None = Non
     async def process(request: Request):
         if app.state.pipeline is None:
             raise HTTPException(
-                503, "OCR is not ready. Wait for model loading or check backend logs."
+                503, "The selected model is not ready. Wait for loading or check backend logs."
             )
         if app.state.slots.locked():
             raise HTTPException(429, "The backend is busy. Please retry shortly.")

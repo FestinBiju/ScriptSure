@@ -26,7 +26,7 @@ class PhiMaskApp extends StatelessWidget {
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(seedColor: teal, surface: Colors.white),
       scaffoldBackgroundColor: paper,
-      fontFamily: 'Arial',
+      fontFamily: 'RobotoLocal',
       textTheme: const TextTheme(
         bodyMedium: TextStyle(color: ink, height: 1.5),
         bodyLarge: TextStyle(color: ink, height: 1.5),
@@ -64,6 +64,7 @@ class _WorkspaceState extends State<Workspace> {
   final List<UploadDocument> documents = [];
   Timer? healthTimer;
   String health = 'checking';
+  String pipelineMode = '';
   bool checkingHealth = false;
   bool processing = false;
   bool picking = false;
@@ -88,7 +89,10 @@ class _WorkspaceState extends State<Workspace> {
     try {
       final result = await api.health();
       if (mounted) {
-        setState(() => health = result['status'] as String? ?? 'error');
+        setState(() {
+          health = result['status'] as String? ?? 'error';
+          pipelineMode = result['pipeline_mode'] as String? ?? '';
+        });
       }
     } catch (_) {
       if (mounted) setState(() => health = 'offline');
@@ -274,9 +278,11 @@ class _WorkspaceState extends State<Workspace> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'ScriptSure',
-                    style: TextStyle(
+                  Text(
+                    pipelineMode.startsWith('vlm-')
+                        ? 'ScriptSure · Local VLM'
+                        : 'ScriptSure',
+                    style: const TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -1,
@@ -507,9 +513,11 @@ class ResultView extends StatefulWidget {
 
 class _ResultViewState extends State<ResultView> {
   bool editing = false;
+  bool restoring = false;
   bool savingMask = false;
   String textTab = 'phi';
   String? maskError;
+  int? reviewIndex;
   Future<void> addMask(Rect rect) async {
     widget.onMaskBusy(true);
     setState(() {
@@ -518,14 +526,26 @@ class _ResultViewState extends State<ResultView> {
     });
     try {
       final result = widget.document.result!;
-      final bytes = await applyPixelMask(result.image, rect);
+      final bytes = restoring
+          ? await restorePixelArea(
+              result.image,
+              widget.document.bytes,
+              rect,
+              result.manualRegions,
+            )
+          : await applyPixelMask(result.image, rect);
       result.image = bytes;
-      result.manualMasks++;
+      result.imageEdited = true;
+      if (!restoring) {
+        result.manualMasks++;
+        result.manualRegions.add(rect);
+      }
       if (mounted) setState(() {});
     } catch (_) {
       if (mounted) {
         setState(
-          () => maskError = 'The mask could not be saved. Please try again.',
+          () => maskError =
+              'The image edit could not be saved. Check its orientation and retry.',
         );
       }
     } finally {
@@ -539,6 +559,17 @@ class _ResultViewState extends State<ResultView> {
   @override
   Widget build(BuildContext context) {
     final result = widget.document.result!;
+    final area = reviewIndex != null && reviewIndex! < result.reviewAreas.length
+        ? result.reviewAreas[reviewIndex!]
+        : null;
+    final focusRegion = area != null && area.box.length == 4
+        ? Rect.fromLTRB(
+            (area.box[0] / result.width).clamp(0, 1),
+            (area.box[1] / result.height).clamp(0, 1),
+            ((area.box[2] + 1) / result.width).clamp(0, 1),
+            ((area.box[3] + 1) / result.height).clamp(0, 1),
+          )
+        : null;
     final imagePanel = Surface(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -557,21 +588,37 @@ class _ResultViewState extends State<ResultView> {
                 TextButton.icon(
                   onPressed: savingMask
                       ? null
-                      : () => setState(() => editing = !editing),
+                      : () => setState(() {
+                          editing = !editing || restoring;
+                          restoring = false;
+                        }),
                   icon: Icon(
                     editing ? Icons.check : Icons.crop_square,
                     size: 17,
                   ),
-                  label: Text(editing ? 'Done adding masks' : 'Add mask'),
+                  label: Text(
+                    editing && !restoring ? 'Done adding masks' : 'Add mask',
+                  ),
+                ),
+                TextButton(
+                  onPressed: savingMask
+                      ? null
+                      : () => setState(() {
+                          editing = !editing || !restoring;
+                          restoring = editing;
+                        }),
+                  child: Text(restoring ? 'Done restoring' : 'Restore area'),
                 ),
               ],
             ),
             if (editing)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  'Drag over any remaining information to cover it.',
-                  style: TextStyle(fontSize: 12, color: teal),
+                  restoring
+                      ? 'Drag to restore original text. This can reveal patient details. Added manual masks remain.'
+                      : 'Drag over any remaining information to cover it.',
+                  style: const TextStyle(fontSize: 12, color: teal),
                 ),
               ),
             if (maskError != null) MessageBox(text: maskError!),
@@ -583,8 +630,55 @@ class _ResultViewState extends State<ResultView> {
                 height: result.height,
                 editing: editing,
                 onMask: addMask,
+                focusRegion: focusRegion,
               ),
             ),
+            if (result.reviewAreas.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton.icon(
+                    onPressed: () =>
+                        setState(() => reviewIndex = area == null ? 0 : null),
+                    icon: const Icon(Icons.center_focus_strong, size: 18),
+                    label: Text(
+                      area == null
+                          ? 'Show areas to check (${result.reviewAreas.length})'
+                          : 'Hide highlight',
+                    ),
+                  ),
+                  if (area != null) ...[
+                    Text(
+                      'Area ${reviewIndex! + 1} of ${result.reviewAreas.length}',
+                    ),
+                    IconButton(
+                      tooltip: 'Previous review area',
+                      onPressed: () => setState(
+                        () => reviewIndex =
+                            (reviewIndex! - 1 + result.reviewAreas.length) %
+                            result.reviewAreas.length,
+                      ),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    IconButton(
+                      tooltip: 'Next review area',
+                      onPressed: () => setState(
+                        () => reviewIndex =
+                            (reviewIndex! + 1) % result.reviewAreas.length,
+                      ),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
+                ],
+              ),
+              if (area != null)
+                Text(
+                  area.reason,
+                  style: const TextStyle(fontSize: 12, color: muted),
+                ),
+            ],
             const SizedBox(height: 18),
             Wrap(
               spacing: 12,
@@ -613,10 +707,21 @@ class _ResultViewState extends State<ResultView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Extracted information',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            Text(
+              result.textScope == 'detected_fields'
+                  ? 'Detected fields'
+                  : 'Extracted information',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
             ),
+            if (result.pipelineMode.startsWith('vlm-'))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '${result.pipelineMode == 'vlm-direct' ? 'Local visual review' : 'Local visual review with text boundaries'} · Experimental\n'
+                  'Detected fields are not a full transcript. Review all masks and remaining text.',
+                  style: const TextStyle(fontSize: 12, color: muted),
+                ),
+              ),
             const SizedBox(height: 7),
             Text(
               '${result.entities.length} PHI item(s) · ${(result.milliseconds / 1000).toStringAsFixed(1)} s',
@@ -628,9 +733,24 @@ class _ResultViewState extends State<ResultView> {
               runSpacing: 8,
               children: [
                 for (final item in [
-                  ('phi', 'Detected PHI'),
-                  ('raw', 'Full text'),
-                  ('masked', 'Masked text'),
+                  (
+                    'phi',
+                    result.textScope == 'detected_fields'
+                        ? 'Masked fields'
+                        : 'Detected PHI',
+                  ),
+                  (
+                    'raw',
+                    result.textScope == 'detected_fields'
+                        ? 'Field readings'
+                        : 'Full text',
+                  ),
+                  (
+                    'masked',
+                    result.textScope == 'detected_fields'
+                        ? 'Field decisions'
+                        : 'Masked text',
+                  ),
                 ])
                   ChoiceChip(
                     label: Text(item.$2, style: const TextStyle(fontSize: 12)),
@@ -645,9 +765,11 @@ class _ResultViewState extends State<ResultView> {
             const SizedBox(height: 20),
             if (textTab == 'phi')
               if (result.entities.isEmpty)
-                const Text(
-                  'No PHI was detected. Review the image for anything missed.',
-                  style: TextStyle(color: muted),
+                Text(
+                  result.textScope == 'detected_fields'
+                      ? 'No automatic masks were applied. Inspect the image and highlighted areas.'
+                      : 'No PHI was detected. Review the image for anything missed.',
+                  style: const TextStyle(color: muted),
                 )
               else
                 for (final entity in result.entities)
@@ -682,11 +804,11 @@ class _ResultViewState extends State<ResultView> {
                     : result.maskedText,
                 style: const TextStyle(fontSize: 13, height: 1.7, color: ink),
               ),
-            if (textTab == 'masked' && result.manualMasks > 0)
+            if (result.imageEdited)
               const Padding(
                 padding: EdgeInsets.only(top: 14),
                 child: Text(
-                  'Manual masks change the image only. This text shows the automatic detection.',
+                  'Image edits change pixels only. These fields show the original automatic result.',
                   style: TextStyle(fontSize: 12, color: muted),
                 ),
               ),
@@ -746,9 +868,15 @@ class HandwritingReviewList extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    review.kind == 'DATE'
-                        ? 'Date · kept visible'
-                        : 'Name · masked',
+                    switch (review.kind) {
+                      'DATE' => 'Date · kept visible',
+                      'NAME' => 'Name · masked',
+                      'GEOGRAPHIC' => 'Address or location · masked',
+                      'PHONE' => 'Phone · masked',
+                      'SSN' => 'SSN · masked',
+                      'IDENTIFIER' => 'Patient ID · masked',
+                      _ => 'Handwritten text · check transcription',
+                    },
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -801,7 +929,11 @@ class DocumentRow extends StatelessWidget {
     final (icon, label, color) = switch (document.status) {
       UploadStatus.queued => (Icons.image_outlined, 'Queued', muted),
       UploadStatus.processing => (Icons.hourglass_top, 'Processing', teal),
-      UploadStatus.complete => (Icons.check_circle_outline, 'Processed', teal),
+      UploadStatus.complete => (
+        Icons.check_circle_outline,
+        document.result?.needsReview == true ? 'Review needed' : 'Processed',
+        teal,
+      ),
       UploadStatus.error => (
         Icons.error_outline,
         'Failed',
@@ -928,7 +1060,7 @@ class HealthLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = switch (status) {
-      'loading' => 'Loading OCR models…',
+      'loading' => 'Loading local models…',
       'checking' => 'Connecting to backend…',
       'error' => 'Model setup failed',
       _ => 'Backend unavailable',

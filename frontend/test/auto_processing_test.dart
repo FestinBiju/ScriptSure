@@ -22,6 +22,7 @@ MaskResult _result() => MaskResult(
   milliseconds: 100,
   width: 1,
   height: 1,
+  needsReview: false,
 );
 
 final class _PickedImage extends PlatformFile {

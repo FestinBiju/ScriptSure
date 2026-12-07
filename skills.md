@@ -1,30 +1,25 @@
 # VLM-phi build workflows
 
-Read [AGENTS.md](AGENTS.md) and [the build plan](docs/vlm-phi-plan.md) first.
-The discoverable repository skill is [vlm-phi](.agents/skills/vlm-phi/SKILL.md).
-This root index is intentionally `skills.md`; it is not itself an automatic skill
-entrypoint. Do not substitute the earlier beta's skill or checklist.
+Read [AGENTS.md](AGENTS.md), [the plan](docs/vlm-phi-plan.md), and the repository
+[vlm-phi skill](.agents/skills/vlm-phi/SKILL.md). The plan owns validation status;
+this file owns working commands. Keep earlier research branches separate.
 
-## Choose the workflow
+## Implementation map
 
-| Work | Skill procedure | Existing or planned location |
-| --- | --- | --- |
-| Freeze comparisons and diagnose failures | Establish the experiment | Existing `scripts/`, new local manifests |
-| Configure local model execution | Run locally and verify isolation | Planned `backend/app/vlm/runtime.py` |
-| Interpret page context and handwriting | Propose evidence from images | Planned `backend/app/vlm/proposals.py`, versioned prompts |
-| Locate PHI and avoid broad masks | Ground and commit masks | Planned `backend/app/vlm/grounding.py`, `mask_plan.py` |
-| Integrate review and exports | Integrate with the application | Existing `backend/app/main.py`, `schemas.py`, `frontend/lib/` |
-| Measure and close milestones | Compare and record | Planned VLM evaluator and plan evidence ledger |
+| Work | Implementation under backend/app/vlm unless noted |
+| --- | --- |
+| Identity, loopback transport and limits | runtime.py |
+| Overview, crops, explicit source transforms | views.py |
+| Contextual PHI/role schema and prompts | contracts.py, prompts.py |
+| Occurrence and overlap reconciliation | proposals.py |
+| OCR support or detailed visual checks | grounding.py, pipeline.py |
+| Deterministic opaque original-pixel masks | mask_plan.py |
+| Residual/overmask audit and review | pipeline.py, frontend/lib/ |
+| Reproducible comparisons | scripts/evaluate_vlm.py, backend/app/evaluation.py |
 
-Planned paths do not exist yet. Create modules when they have working responsibilities.
-At this branch's base, `load_pipeline()` uses `LocalOCR`, `PhiDetector`, and
-`HandwritingRefiner` from `refinement.py`. The split TrOCR adapter and beta evaluation
-modules from later branches are not part of this checkout. Inspect interfaces before
-reusing code; isolate any reusable evaluator from the old pipeline's assumptions.
+## Checks
 
-## Existing checks
-
-Run from this worktree's `backend/`, after creating its own environment:
+From backend/:
 
 ```powershell
 uv sync --frozen --python 3.11
@@ -32,60 +27,53 @@ uv run --no-sync pytest -q
 uv run --no-sync ruff check app tests ../scripts
 ```
 
-For baseline real-model checks, inspect the existing scripts' `--help` and output
-paths first. They initialize the inherited OCR pipeline and are not VLM tests:
+From frontend/:
 
 ```powershell
-uv run --no-sync python ../scripts/smoke_test.py
-uv run --no-sync python ../scripts/evaluate_handwriting.py --help
+flutter pub get --offline
+flutter analyze --no-pub
+flutter test --no-pub
+flutter build web --no-pub --no-web-resources-cdn
 ```
 
-Record the baseline's actual results afresh. Do not copy the beta branch's test
-counts or claim that a mock VLM establishes handwriting accuracy.
+Use ordinary flutter pub get once if public packages are not cached. Downloads
+are separate from private document processing. Built assets are served locally.
 
-For frontend changes, run from `frontend/`:
+## Provision and run
+
+Follow [local setup](docs/vlm-local-setup.md) for public runtime/model acquisition,
+mode selection, local startup and shutdown. The actual VLM launcher is
+`scripts/run_vlm.py`, with port 8001. Original launchers retain legacy on port 8000.
+Check health for the actual selected mode and exact model; no silent fallback.
+
+## Compare locally
+
+From the root, with the pinned runtime already ready:
 
 ```powershell
-flutter pub get
-flutter analyze
-flutter test
-flutter build web --release --no-web-resources-cdn
+backend/.venv/Scripts/python.exe scripts/generate_vlm_fixtures.py
+backend/.venv/Scripts/python.exe scripts/evaluate_vlm.py .runtime/vlm-phi/fixtures/corpus.json --mode vlm-direct --output .runtime/vlm-phi/evaluation/direct-new
 ```
 
-The inherited launcher still starts the original OCR implementation. A future VLM
-launcher must verify the selected mode and checkpoint in readiness and use port 8001.
-Do not advertise a VLM launch command until the runtime and selector exist.
+Use the identical corpus with --mode legacy and --mode vlm-grounded. Supply
+OCR_MODEL_DIR for verified, pre-provisioned OCR weights. --page records an explicit
+subset; --max-views 1, --no-context and --no-audit record ablations. Never overwrite old run folders.
+The evaluator saves source/model/prompt/policy/input hashes, exact committed mask
+bitmaps, flattened outputs, decisions, failures, per-field ink metrics and coverage.
+Backend peak RSS excludes Ollama; sampled device-wide VRAM includes other apps.
 
-## Local model setup and evaluation
-
-Start with a pinned quantized Qwen3-VL-8B-Instruct candidate and a 4B comparison.
-The proposed native Windows runtime is Ollama; use a separate local server/process
-configuration and verify model support, digest, accelerator use, and offline behavior.
-If another runtime is needed, record the reason and pinned version before comparing
-results. Downloaded file size is not peak VRAM. Use one page at a time initially and
-measure image-token/context overhead before increasing concurrency.
-
-Keep model acquisition separate from private-page inference. Private inputs must
-be local bytes/files, never remote image URLs. Test malformed output, out-of-bounds
-boxes, crop seams, low-resolution text, unknown roles, timeouts, GPU memory failures,
-and unavailable local runtime without silently falling back to cloud or legacy.
-
-When the VLM evaluator exists, document its executable commands here. Its required
-contract is identical corpus/policy across legacy, direct VLM, and grounded VLM;
-immutable outputs; source/model/prompt hashes; per-page coverage and failure records;
-and separate PHI leakage and clinical preservation scores. Run focused ablations
-only when needed to attribute a change. Keep all failed/unreadable pages in accounting.
+`scripts/prepare_vlm_corpus.py DATASET --output .runtime/vlm-phi/development-corpus.json`
+retains development exposure and does not invent transcription truth. All private
+outputs stay in ignored nonsynced storage. Check actual masks on complete pages;
+compare strict incomplete fields and damage to preserved ink separately. Count
+failures and review workload. Model agreement is not independent ground truth.
 
 ## Instruction validation
 
-From the worktree root, with Python and PyYAML available, validate the repository skill:
-
 ```powershell
-python C:/Users/festi/.codex/skills/.system/skill-creator/scripts/quick_validate.py .agents/skills/vlm-phi
+backend/.venv/Scripts/python.exe C:/Users/festi/.codex/skills/.system/skill-creator/scripts/quick_validate.py .agents/skills/vlm-phi
 git diff --check
 ```
 
-The validator path is specific to this host; locate the installed skill-creator
-validator on other machines. Check relative Markdown links, code fences, and the
-branch base as well. Instruction-only edits do not require downloading models or
-running unrelated application tests.
+Locate that validator on other hosts. Maintain relative links and the plan ledger.
+Passing build checks do not close independent-data or OS-egress validation gates.

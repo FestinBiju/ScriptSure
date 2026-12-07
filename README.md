@@ -1,11 +1,23 @@
 # ScriptSure
 
-> **VLM-phi research branch.** This branch starts directly from `PHI-mask` and plans
-> a fully local VLM approach to contextual patient-information masking and precise
-> boundaries. It is separate from the PPOCR/TrOCR beta experiments. The VLM runtime
-> is not implemented yet; the application and run commands below are the inherited
-> OCR baseline. Begin with [AGENTS.md](AGENTS.md), [skills.md](skills.md), and the
-> [VLM build plan](docs/vlm-phi-plan.md). Planning completion is not model validation.
+> **VLM-phi research branch.** Local Qwen3-VL interprets document images and patient
+> roles, then validated geometry produces opaque masks on the original pixels.
+> Direct vision and optional PPOCR geometry modes are separate from the earlier beta.
+> Start with [local VLM setup](docs/vlm-local-setup.md), [AGENTS.md](AGENTS.md),
+> [skills.md](skills.md), and the [build/evaluation plan](docs/vlm-phi-plan.md).
+> **The measured accuracy gate failed:** both VLM modes missed more annotated PHI
+> than the original baseline. Results require full-page review. See the
+> [comparison report](docs/vlm-validation-2026-12-07.md); independent accuracy and
+> OS-egress validation remain open.
+
+After provisioning, run `backend/.venv/Scripts/python.exe scripts/run_vlm.py --mode vlm-direct`
+from the root and open **http://127.0.0.1:8001**. `vlm-grounded` compares
+optional cached OCR boundaries. Review highlights explain uncertain areas, and
+Add mask / Restore area provide local pixel corrections. Dates remain visible under
+the selected policy. Readings represent detected fields, not full transcriptions.
+
+The following original documentation describes the **legacy OCR comparator** and
+its port-8000 launchers. Its historical measurements are not VLM measurements.
 
 A minimal Flutter web app with a local FastAPI REST backend. Upload one image or a batch to automatically extract and mask patient information, then review the masks and download PNG images or a ZIP.
 

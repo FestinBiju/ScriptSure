@@ -37,7 +37,28 @@ class Entity(BaseModel):
 class Region(BaseModel):
     kind: PhiKind
     box: list[int]
-    scope: Literal["word", "line"]
+    scope: Literal["word", "line", "field"]
+    source: str = "ocr"
+
+
+class ReviewRegion(BaseModel):
+    region_id: str
+    box: list[int]
+    stage: Literal["coverage", "decision", "localization", "audit"]
+    reason: str
+
+
+class CoverageSummary(BaseModel):
+    views_planned: int = 0
+    views_processed: int = 0
+    candidates: int = 0
+    accepted: int = 0
+    preserved: int = 0
+    unresolved: int = 0
+    model_calls: int = 0
+    work_pixels: int = 0
+    budget_exhausted: bool = False
+    audit_completed: bool = False
 
 
 class HandwritingReview(BaseModel):
@@ -66,6 +87,10 @@ class DocumentResult(BaseModel):
     processing_ms: int = 0
     low_confidence_lines: int = 0
     warnings: list[str] = []
+    pipeline_mode: str = "legacy"
+    text_scope: Literal["transcription", "detected_fields"] = "transcription"
+    review_regions: list[ReviewRegion] = []
+    coverage: CoverageSummary | None = None
 
 
 class BatchResponse(BaseModel):

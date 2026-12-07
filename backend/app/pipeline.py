@@ -104,7 +104,7 @@ def protect_adjacent_words(box, polygon, line, start, end):
     return box
 
 
-def redact(image: Image.Image, lines: list[Line], entities: list[Entity]):
+def redact(image: Image.Image, lines: list[Line], entities: list[Entity], *, trace=None):
     mask = Image.new("L", image.size, 0)
     regions: list[Region] = []
     fallback = False
@@ -152,6 +152,8 @@ def redact(image: Image.Image, lines: list[Line], entities: list[Entity]):
         if not matched_line:
             raise ValueError("A detected PHI span could not be located in the image")
     result = image.copy()
+    if trace is not None:
+        trace["mask_bitmap"] = mask.copy()
     result.paste((0, 0, 0), mask=mask)
     # Construct a fresh RGB bitmap, with no EXIF, text chunks, or original file data.
     clean = Image.frombytes("RGB", result.size, result.tobytes())
@@ -166,13 +168,13 @@ class Pipeline:
         self.refiner = refiner
         self.name = ocr.name + (" + name/date crop ensemble" if refiner is not None else "")
 
-    def process(self, data: bytes, filename: str) -> DocumentResult:
+    def process(self, data: bytes, filename: str, *, trace=None) -> DocumentResult:
         start = time.perf_counter()
         image = decode_image(data, self.settings)
         lines = self.ocr.extract(image)
         text = join_lines(lines)
         entities = self.detector.analyze(text, lines=lines) if text.strip() else []
-        encoded, regions, fallback = redact(image, lines, entities)
+        encoded, regions, fallback = redact(image, lines, entities, trace=trace)
         raw_text = text
         reviews = []
         refinement_failed = False
@@ -237,6 +239,27 @@ class Pipeline:
 
 def load_pipeline(settings: Settings) -> Pipeline:
     from .ocr import LocalOCR
+
+    if settings.pipeline_mode != "legacy":
+        from .vlm.pipeline import VLMPipeline
+        from .vlm.runtime import OllamaClient
+
+        client = OllamaClient(settings)
+        ocr = None
+        if settings.pipeline_mode == "vlm-grounded":
+            required = [
+                f"PP-OCRv6_det_{settings.model_size}.onnx",
+                f"PP-OCRv6_rec_{settings.model_size}.onnx",
+                "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+            ]
+            # Provisioning is separate: do not download OCR weights during private inference.
+            if all((settings.model_dir / name).is_file() for name in required):
+                try:
+                    ocr = LocalOCR(settings)
+                except Exception:
+                    pass  # The image-based VLM path remains available.
+        return VLMPipeline(settings, client, ocr)
+
     from .refinement import HandwritingRefiner
 
     ocr = LocalOCR(settings)
