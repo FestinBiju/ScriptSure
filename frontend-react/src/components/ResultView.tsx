@@ -1,28 +1,47 @@
 import { useState } from 'react';
-import { Check, Download, Square } from 'lucide-react';
+import {
+  Check,
+  Download,
+  Eye,
+  EyeOff,
+  Keyboard,
+  Maximize2,
+  Minimize2,
+  Square,
+  Undo2,
+} from 'lucide-react';
 import { applyPixelMask, type NormalizedRect } from '../imageEditor';
-import { entityLabel, type UploadDocument } from '../types';
-import { HandwritingReviewList } from './HandwritingReviewList';
+import type { UploadDocument } from '../types';
+import { InspectorPanel } from './InspectorPanel';
 import { MaskImage } from './MaskImage';
-
-type TextTab = 'phi' | 'raw' | 'masked';
 
 interface ResultViewProps {
   document: UploadDocument;
   onDownload: () => void;
   onMaskApplied: (docId: string, bytes: Uint8Array) => void;
+  onUndoMask: (docId: string) => void;
   onMaskBusy: (busy: boolean) => void;
 }
+
+const DEFAULT_KEYBOARD_BOX: NormalizedRect = {
+  left: 0.35,
+  top: 0.42,
+  right: 0.65,
+  bottom: 0.5,
+};
 
 export function ResultView({
   document,
   onDownload,
   onMaskApplied,
+  onUndoMask,
   onMaskBusy,
 }: ResultViewProps) {
   const [editing, setEditing] = useState(false);
   const [savingMask, setSavingMask] = useState(false);
-  const [textTab, setTextTab] = useState<TextTab>('phi');
+  const [showRegions, setShowRegions] = useState(false);
+  const [zoomActual, setZoomActual] = useState(false);
+  const [keyboardBox, setKeyboardBox] = useState<NormalizedRect | null>(null);
   const [maskError, setMaskError] = useState<string | null>(null);
 
   const result = document.result;
@@ -44,121 +63,192 @@ export function ResultView({
     }
   }
 
+  async function handleCommitKeyboardBox() {
+    if (!keyboardBox) return;
+    const box = keyboardBox;
+    setKeyboardBox(null);
+    await handleAddMask(box);
+  }
+
   return (
-    <div className="result-grid">
-      <section className="surface panel">
-        <div className="panel__header-row">
-          <h2 className="panel__title">Masked image</h2>
-          <button
-            type="button"
-            className="btn-text"
-            disabled={savingMask}
-            onClick={() => setEditing((prev) => !prev)}
-          >
-            {editing ? <Check size={17} /> : <Square size={17} />}
-            <span>{editing ? 'Done adding masks' : 'Add mask'}</span>
-          </button>
+    <div className="studio-panels">
+      <section className="viewer-card" aria-label="Masked image viewer">
+        <div className="viewer-card__head">
+          <div className="viewer-card__info">
+            <h2 className="panel-title">Masked image</h2>
+            <p className="panel-meta">
+              <span>{document.name}</span>
+              <span aria-hidden="true"> / </span>
+              <span>
+                {result.width} × {result.height}&nbsp;px
+              </span>
+              <span aria-hidden="true"> / </span>
+              <span>{result.regions.length} auto mask(s)</span>
+            </p>
+          </div>
+
+          <div className="viewer-card__tools">
+            {result.regions.length > 0 && (
+              <button
+                type="button"
+                className={`tool-pill ${showRegions ? 'tool-pill--active' : ''}`}
+                aria-pressed={showRegions}
+                onClick={() => setShowRegions((prev) => !prev)}
+                title="Highlight automatic mask bounding boxes"
+              >
+                {showRegions ? (
+                  <EyeOff size={14} aria-hidden="true" />
+                ) : (
+                  <Eye size={14} aria-hidden="true" />
+                )}
+                <span>{showRegions ? 'Hide bounds' : 'Mask bounds'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={`tool-pill ${zoomActual ? 'tool-pill--active' : ''}`}
+              aria-pressed={zoomActual}
+              onClick={() => setZoomActual((prev) => !prev)}
+              title={zoomActual ? 'Fit image to viewport' : 'Inspect at 100% pixel scale'}
+            >
+              {zoomActual ? (
+                <Minimize2 size={14} aria-hidden="true" />
+              ) : (
+                <Maximize2 size={14} aria-hidden="true" />
+              )}
+              <span>{zoomActual ? 'Fit' : '100%'}</span>
+            </button>
+
+            {result.maskHistory.length > 0 && (
+              <button
+                type="button"
+                className="tool-pill"
+                disabled={savingMask}
+                onClick={() => onUndoMask(document.id)}
+                title="Undo last manual mask"
+              >
+                <Undo2 size={14} aria-hidden="true" />
+                <span>Undo mask</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={`btn-mask-toggle ${editing ? 'btn-mask-toggle--active' : ''}`}
+              aria-pressed={editing}
+              disabled={savingMask}
+              onClick={() => setEditing((prev) => !prev)}
+            >
+              {editing ? (
+                <Check size={14} aria-hidden="true" />
+              ) : (
+                <Square size={14} aria-hidden="true" />
+              )}
+              <span>{editing ? 'Done adding masks' : 'Add mask'}</span>
+            </button>
+          </div>
         </div>
 
         {editing && (
-          <p className="editing-hint">Drag over any remaining information to cover it.</p>
+          <div className="editing-banner" role="status">
+            <span>
+              Drag across missed text, or use keyboard placement (<kbd>Arrows</kbd> move,{' '}
+              <kbd>Alt</kbd>+<kbd>Arrows</kbd> resize, <kbd>Enter</kbd> stamp, <kbd>Esc</kbd> exit).
+            </span>
+            <div className="editing-banner__actions">
+              {!keyboardBox ? (
+                <button
+                  type="button"
+                  className="tool-pill"
+                  disabled={savingMask}
+                  onClick={() => setKeyboardBox(DEFAULT_KEYBOARD_BOX)}
+                >
+                  <Keyboard size={13} aria-hidden="true" />
+                  <span>Keyboard box</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary-pill btn-xs-pill"
+                    disabled={savingMask}
+                    onClick={() => void handleCommitKeyboardBox()}
+                  >
+                    Apply box
+                  </button>
+                  <button
+                    type="button"
+                    className="tool-pill"
+                    disabled={savingMask}
+                    onClick={() => setKeyboardBox(null)}
+                  >
+                    Cancel box
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         )}
 
-        {maskError && <div className="message-box">{maskError}</div>}
+        {showRegions && result.regions.length > 0 && (
+          <div className="bounds-legend" role="note">
+            <span className="bounds-legend__item">
+              <span className="bounds-swatch bounds-swatch--word" aria-hidden="true" />
+              Word-level ({result.regions.filter((r) => r.scope === 'word').length})
+            </span>
+            <span className="bounds-legend__item">
+              <span className="bounds-swatch bounds-swatch--line" aria-hidden="true" />
+              Line fallback ({result.regions.filter((r) => r.scope === 'line').length})
+            </span>
+            <span className="bounds-legend__hint">Hover any box for category</span>
+          </div>
+        )}
 
-        <div className="mask-frame">
-          <MaskImage
-            bytes={result.image}
-            width={result.width}
-            height={result.height}
-            editing={editing}
-            onMask={handleAddMask}
-          />
+        {maskError && (
+          <div className="message-box viewer-alert" role="alert">
+            {maskError}
+          </div>
+        )}
+
+        <div className={`inspection-well ${zoomActual ? 'inspection-well--scroll' : ''}`}>
+          <div className="document-sheet">
+            <MaskImage
+              bytes={result.image}
+              width={result.width}
+              height={result.height}
+              editing={editing}
+              showRegions={showRegions}
+              regions={result.regions}
+              zoomActual={zoomActual}
+              keyboardBox={keyboardBox}
+              onKeyboardBoxChange={setKeyboardBox}
+              onMask={handleAddMask}
+              onCancelEditing={() => setEditing(false)}
+            />
+          </div>
         </div>
 
-        <div className="panel__actions">
-          <button
-            type="button"
-            className="btn-filled"
-            disabled={savingMask}
-            onClick={onDownload}
-          >
-            <Download size={18} />
-            <span>Download image</span>
-          </button>
-          {result.manualMasks > 0 && (
-            <span className="muted-caption">{result.manualMasks} manual mask(s)</span>
-          )}
-        </div>
-      </section>
-
-      <section className="surface panel">
-        <h2 className="panel__title">Extracted information</h2>
-        <p className="muted-caption panel__submeta">
-          {result.entities.length} PHI item(s) · {(result.milliseconds / 1000).toFixed(1)} s
-        </p>
-
-        <div className="tab-row" role="tablist" aria-label="Extracted text views">
-          {(
-            [
-              ['phi', 'Detected PHI'],
-              ['raw', 'Full text'],
-              ['masked', 'Masked text'],
-            ] as const
-          ).map(([key, label]) => (
+        <div className="viewer-card__foot">
+          <div className="viewer-card__foot-left">
             <button
-              key={key}
               type="button"
-              role="tab"
-              aria-selected={textTab === key}
-              className={`chip ${textTab === key ? 'chip--selected' : ''}`}
-              onClick={() => setTextTab(key)}
+              className="btn-primary-pill"
+              disabled={savingMask}
+              onClick={onDownload}
             >
-              {label}
+              <Download size={16} aria-hidden="true" />
+              <span>Download image</span>
             </button>
-          ))}
-        </div>
-
-        <div className="tab-body">
-          {textTab === 'phi' ? (
-            result.entities.length === 0 ? (
-              <p className="muted-text">
-                No PHI was detected. Review the image for anything missed.
-              </p>
-            ) : (
-              <div className="entity-list">
-                {result.entities.map((entity, index) => (
-                  <div key={`${entity.kind}-${entity.text}-${index}`} className="entity-item">
-                    <div className="entity-item__kind">{entityLabel(entity.kind).toUpperCase()}</div>
-                    <div className="entity-item__value">{entity.text}</div>
-                  </div>
-                ))}
-              </div>
-            )
-          ) : (
-            <pre className="extracted-pre">
-              {(textTab === 'raw' ? result.text : result.maskedText) ||
-                'No readable text was found.'}
-            </pre>
-          )}
-
-          {textTab === 'masked' && result.manualMasks > 0 && (
-            <p className="muted-caption manual-note">
-              Manual masks change the image only. This text shows the automatic detection.
-            </p>
-          )}
-
-          {textTab !== 'masked' && result.handwritingReviews.length > 0 && (
-            <HandwritingReviewList reviews={result.handwritingReviews} />
-          )}
-
-          {result.warnings.map((warning, index) => (
-            <div key={`${warning}-${index}`} className="message-box warning-box">
-              {warning}
-            </div>
-          ))}
+            {result.manualMasks > 0 && (
+              <span className="manual-counter">{result.manualMasks} manual mask(s)</span>
+            )}
+          </div>
+          <span className="viewer-card__foot-note">EXIF &amp; metadata stripped on export</span>
         </div>
       </section>
+
+      <InspectorPanel result={result} />
     </div>
   );
 }

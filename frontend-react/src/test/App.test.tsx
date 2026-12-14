@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiException, decodeBase64Bytes, type PhiApiClient, type ProcessableDocument } from '../api';
 import { App } from '../App';
+import * as imageEditor from '../imageEditor';
 import type { HealthResponse, MaskResult } from '../types';
 
 const SAMPLE_PNG_BASE64 =
@@ -10,13 +11,17 @@ const SAMPLE_PNG_BASE64 =
 function makeResult(overrides?: Partial<MaskResult>): MaskResult {
   return {
     image: decodeBase64Bytes(SAMPLE_PNG_BASE64),
+    maskHistory: [],
     text: 'Patient name: Example',
+    rawText: 'Patient name: Example',
     maskedText: 'Patient name: [NAME]',
-    entities: [{ kind: 'NAME', text: 'Example' }],
+    entities: [{ kind: 'NAME', text: 'Example', source: 'field' }],
+    regions: [{ kind: 'NAME', box: [10, 10, 40, 20], scope: 'word' }],
     warnings: [],
     milliseconds: 100,
-    width: 1,
-    height: 1,
+    lowConfidenceLines: 0,
+    width: 100,
+    height: 100,
     handwritingReviews: [],
     manualMasks: 0,
     ...overrides,
@@ -41,6 +46,7 @@ function createDeferred<T>(): Deferred<T> {
 
 class MockPhiApi implements PhiApiClient {
   status: string = 'ready';
+  model: string = 'PP-OCRv6 small';
   requests: string[] = [];
   responses: Array<Deferred<MaskResult>> = [];
 
@@ -48,7 +54,7 @@ class MockPhiApi implements PhiApiClient {
     if (this.status === 'offline') {
       throw new ApiException('Backend unavailable');
     }
-    return { status: this.status };
+    return { status: this.status, model: this.model };
   }
 
   process(document: ProcessableDocument): Promise<MaskResult> {
@@ -89,6 +95,8 @@ describe('App', () => {
     render(<App api={api} />);
     await flushMicrotasks();
 
+    expect(screen.getByText('Ready: PP-OCRv6 small')).toBeInTheDocument();
+
     const input = screen.getByTestId('file-input') as HTMLInputElement;
     fireEvent.change(input, {
       target: { files: [makeFile('first.png'), makeFile('second.png')] },
@@ -98,7 +106,6 @@ describe('App', () => {
     expect(api.requests).toEqual(['first.png']);
     expect(screen.getByText('Processing 1 of 2…')).toBeInTheDocument();
 
-    // A 5s health poll while already processing must not start a duplicate call.
     await act(async () => {
       vi.advanceTimersByTime(5_000);
     });
@@ -205,7 +212,7 @@ describe('App', () => {
     expect(screen.getByText('Processed')).toBeInTheDocument();
   });
 
-  it('loads the bundled example and shows handwriting reviews except on Masked text tab', async () => {
+  it('loads example, filters PHI categories, toggles bounds, and hides handwriting on Masked text', async () => {
     vi.useRealTimers();
     const api = new MockPhiApi();
     const fetchSpy = vi
@@ -220,6 +227,10 @@ describe('App', () => {
 
     api.responses[0].resolve(
       makeResult({
+        entities: [
+          { kind: 'NAME', text: 'Alex Morgan', source: 'field' },
+          { kind: 'GEOGRAPHIC', text: 'Springfield', source: 'field' },
+        ],
         handwritingReviews: [
           {
             kind: 'DATE',
@@ -242,6 +253,14 @@ describe('App', () => {
     );
 
     await screen.findByText('Check handwriting (2)');
+
+    // Filter PHI entities by category.
+    fireEvent.click(screen.getByRole('button', { name: 'Location (1)' }));
+    expect(screen.getByText('Springfield')).toBeInTheDocument();
+    expect(screen.queryByText('Alex Morgan')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'All (2)' }));
+    expect(screen.getByText('Alex Morgan')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /Check handwriting \(2\)/i }));
     expect(screen.getByText('Date · kept visible')).toBeInTheDocument();
     expect(screen.getByText('Name · masked')).toBeInTheDocument();
@@ -249,9 +268,68 @@ describe('App', () => {
     expect(screen.getByText('First reading: 251412024')).toBeInTheDocument();
     expect(screen.getByText('Other readings: John')).toBeInTheDocument();
 
-    // Switching to Masked text must hide Check handwriting because it holds unmasked names.
+    const boundsBtn = screen.getByRole('button', { name: /Mask bounds/i });
+    fireEvent.click(boundsBtn);
+    expect(boundsBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTitle('Name (word mask)')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add mask' }));
+    const editor = screen.getByRole('application');
+    expect(screen.getByRole('button', { name: 'Done adding masks' })).toBeInTheDocument();
+    fireEvent.keyDown(editor, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Add mask' })).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('tab', { name: 'Masked text' }));
     expect(screen.queryByText('Check handwriting (2)')).not.toBeInTheDocument();
-    expect(screen.getByText('Patient name: [NAME]')).toBeInTheDocument();
+    expect(screen.getByText('[NAME]')).toBeInTheDocument();
+  });
+
+  it('applies manual mask via pointer drag or keyboard box and allows undoing it', async () => {
+    vi.useRealTimers();
+    const api = new MockPhiApi();
+    const maskedBytes = new Uint8Array([9, 8, 7]);
+    const maskSpy = vi.spyOn(imageEditor, 'applyPixelMask').mockResolvedValue(maskedBytes);
+
+    render(<App api={api} />);
+    const input = screen.getByTestId('file-input');
+    fireEvent.change(input, { target: { files: [makeFile('scan.png')] } });
+
+    await waitFor(() => expect(api.responses).toHaveLength(1));
+    api.responses[0].resolve(makeResult());
+
+    await screen.findByRole('button', { name: 'Add mask' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add mask' }));
+
+    // Keyboard mask placement alternative.
+    fireEvent.click(screen.getByRole('button', { name: 'Keyboard box' }));
+    const stage = screen.getByRole('application');
+    fireEvent.keyDown(stage, { key: 'ArrowRight' });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply box' }));
+
+    await screen.findByText('1 manual mask(s)');
+    expect(maskSpy).toHaveBeenCalledTimes(1);
+
+    const undoBtn = screen.getByRole('button', { name: 'Undo mask' });
+    fireEvent.click(undoBtn);
+    expect(screen.queryByText('1 manual mask(s)')).not.toBeInTheDocument();
+
+    // Pointer drag mask.
+    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 200,
+      right: 200,
+      bottom: 200,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(stage, { clientX: 20, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(stage, { clientX: 120, clientY: 120, pointerId: 1 });
+    fireEvent.pointerUp(stage, { clientX: 120, clientY: 120, pointerId: 1 });
+
+    await screen.findByText('1 manual mask(s)');
   });
 });

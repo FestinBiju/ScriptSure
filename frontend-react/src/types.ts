@@ -12,6 +12,12 @@ export interface PhiEntity {
   source?: string;
 }
 
+export interface RedactedRegion {
+  kind: PhiKind | string;
+  box: [number, number, number, number];
+  scope: 'word' | 'line';
+}
+
 export interface HandwritingReview {
   kind: 'NAME' | 'DATE' | string;
   original: string;
@@ -23,11 +29,15 @@ export interface HandwritingReview {
 
 export interface MaskResult {
   image: Uint8Array;
+  maskHistory: Uint8Array[];
   text: string;
+  rawText: string;
   maskedText: string;
   entities: PhiEntity[];
+  regions: RedactedRegion[];
   warnings: string[];
   milliseconds: number;
+  lowConfidenceLines: number;
   width: number;
   height: number;
   handwritingReviews: HandwritingReview[];
@@ -68,5 +78,27 @@ export function entityLabel(kind: string): string {
       return 'Patient ID';
     default:
       return kind;
+  }
+}
+
+export function entitySourceLabel(source?: string): string | null {
+  switch (source) {
+    case 'patient-form':
+      return 'Form field';
+    case 'field':
+      return 'Labeled field';
+    case 'identifier-field':
+      return 'ID field';
+    case 'ssn-pattern':
+      return 'SSN pattern';
+    case 'phone-number':
+    case 'pattern':
+      return 'Pattern match';
+    case 'postal-line':
+      return 'Postal line';
+    case 'ner':
+      return 'NER context';
+    default:
+      return source ?? null;
   }
 }

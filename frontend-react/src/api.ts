@@ -1,4 +1,10 @@
-import type { HandwritingReview, HealthResponse, MaskResult, PhiEntity } from './types';
+import type {
+  HandwritingReview,
+  HealthResponse,
+  MaskResult,
+  PhiEntity,
+  RedactedRegion,
+} from './types';
 
 export class ApiException extends Error {
   constructor(message: string) {
@@ -21,10 +27,13 @@ interface RawDocumentResult {
   status: string;
   error?: string | null;
   extracted_text: string;
+  raw_extracted_text?: string;
   masked_text: string;
   entities: PhiEntity[];
+  regions?: RedactedRegion[];
   warnings: string[];
   processing_ms: number;
+  low_confidence_lines?: number;
   width: number;
   height: number;
   masked_image_base64: string;
@@ -141,11 +150,15 @@ export class PhiApi implements PhiApiClient {
 
     return {
       image: decodeBase64Bytes(result.masked_image_base64),
+      maskHistory: [],
       text: result.extracted_text,
+      rawText: result.raw_extracted_text ?? result.extracted_text,
       maskedText: result.masked_text,
       entities: result.entities,
+      regions: result.regions ?? [],
       warnings: result.warnings,
       milliseconds: result.processing_ms,
+      lowConfidenceLines: result.low_confidence_lines ?? 0,
       width: result.width,
       height: result.height,
       handwritingReviews: result.handwriting_reviews ?? [],

@@ -9,7 +9,7 @@
 - **Current status:** Local MVP without authentication, database storage, or cloud inference. Under the active policy, `DATE` entities (including DOB) are intentionally kept visible, while patient/relative/employer `NAME`, `GEOGRAPHIC` (street/city/county/postal), `PHONE`, `SSN`, and `IDENTIFIER` are redacted. **React frontend added (2026-12-14):** Separate `frontend-react/` (Vite + React + TypeScript) created on `feature/frontend-arjun` to run against the existing FastAPI backend, while preserving the original Flutter `frontend/` directory untouched.
 - **Primary users:** Local reviewers and contributors redacting medical document images on a workstation.
 - **Main technologies:**
-  - **React Frontend (`frontend-react/`):** React `18.3.1`, TypeScript `5.7.2`, Vite `6.4.6`, `jszip ^3.10.1`, `lucide-react ^0.475.0`; checks: `tsc`, `eslint`, `vitest` + `@testing-library/react`.
+  - **React Frontend (`frontend-react/`):** React `18.3.1`, TypeScript `5.7.2`, Vite `6.4.6`, `jszip ^3.10.1`, `lucide-react ^0.475.0`, self-hosted fonts (`@fontsource/plus-jakarta-sans`, `@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-mono`); checks: `tsc`, `eslint`, `vitest` + `@testing-library/react`.
   - **Flutter Frontend (`frontend/`, preserved baseline):** Flutter Web (Dart SDK `^3.11.4`, Material 3), `http ^1.6.0`, `file_picker ^13.1.0`, `web ^1.1.1`, `archive ^4.5.2`, `cupertino_icons ^1.0.8`, `flutter_lints ^6.0.0`.
   - **Backend (read-only for frontend contributor):** Python `>=3.11,<3.14` (`uv`), FastAPI `0.161.1`, Uvicorn `0.54.0`, `python-multipart 0.0.32`, RapidOCR `3.10.0` (PP-OCRv6 + optional PP-OCRv5 EN refiner), ONNX Runtime `1.31.0`, Pillow `13.0.0`, NumPy `2.4.6`, OpenCV headless `5.0.0.93`, spaCy `3.8.16` (`en_core_web_sm 3.8.0`), `phonenumbers 9.0.41`; dev tools: `pytest 9.1.1`, `ruff 0.17.2`, `httpx 0.28.1`.
 - **Repository:** `https://github.com/FestinBiju/ScriptSure/`
@@ -45,6 +45,11 @@ flowchart TD
 | `.gitignore` | Config file | Ignores `.venv/`, caches, `.env*`, `.models/`, `.runtime/`, `frontend/build/`, `frontend/.dart_tool/`, `datasets/` | Git | High (shared tooling) |
 | `AGENTS.md` | Docs / governance | Persistent AI agent workflow, boundaries, and reporting rules | AI assistants | Docs only (frontend pack) |
 | `FRONTEND_SCOPE.md` | Docs / governance | Hard allowlist/denylist and stop conditions for frontend work | AI assistants | Docs only (frontend pack) |
+| `FRONTEND_SKILLS.md` | Docs / tooling | Installed Antigravity frontend Agent Skills registry, verification, and security notes | AI assistants / `.agents/skills/` | Docs only (frontend pack) |
+| `DESIGN_REFERENCE_ANALYSIS.md` | Docs / design | Inspected visual audit of the 4 Pinterest reference directions and cohesive synthesis strategy | `FRONTEND_DESIGN_SYSTEM.md`, `frontend-react/src/` | Docs only (frontend pack) |
+| `FRONTEND_DESIGN_SYSTEM.md` | Docs / design | Design philosophy, Luminous Clinical Blue tokens, 13-step design-first workflow, and visual QA checklist | `frontend-react/src/styles.css`, AI assistants | Docs only (frontend pack) |
+| `.agents/skills/` | Skills bundle | 5 project-local Antigravity skills (`frontend-design`, `ui-ux-pro-max`, `vercel-react-best-practices`, `web-design-guidelines`, `vercel-composition-patterns`) | Antigravity CLI (`agy 1.5.30`) | Frontend tooling |
+| `skills-lock.json` | Lockfile | Upstream GitHub source + SHA-256 hashes for installed `.agents/skills/` | `npx skills` | Frontend tooling |
 | `PROJECT.md` | Docs / reference | Living technical reference for the codebase | Contributors / AI assistants | Docs only (frontend pack) |
 | `CHANGELOG.md` | Docs / log | Append-only history of inspections, setup, UI changes, checks | Contributors / AI assistants | Docs only (frontend pack) |
 | `README.md` | Docs | Project overview, local run/dev commands, API summary, verification, data limits | Contributors / users | Medium (shared root doc; ask before editing) |
@@ -92,25 +97,28 @@ flowchart TD
   - Purpose: Vite + React + TypeScript configuration, ESLint flat config, Vitest (`jsdom`) setup, and dev server on `127.0.0.1:8080` proxying `/api` to `http://127.0.0.1:8000`.
   - Ownership / Editable: **Frontend** — **May edit**.
 - **`frontend-react/src/App.tsx`** & **`frontend-react/src/main.tsx`** & **`frontend-react/src/styles.css`**
-  - Purpose: Top-level `App` workspace state machine (health polling every 5s, sequential queue processing, upload/batch validation, example loading, ZIP export, progress bar, error display) and styling matching ScriptSure tokens (`#1D3438`, `#16756C`, `#627477`, `#DFE6E6`, `#F6F8F8`). Accepts optional `api?: PhiApiClient` for tests.
+  - Purpose: Orchestrates the Luminous Clinical Blue & Precision Bento clinical instrument: 4-band multi-section intake (`IntakeWorkspace`) transitioning into a 3-pane rounded workbench (`BatchSidebar` + `ResultView` + `InspectorPanel`), `/api/health` 5s polling, sequential processing queue, client-side `maskHistory` undo stack, ZIP export, locally bundled `@fontsource/*` web fonts (`Plus Jakarta Sans`, `IBM Plex Sans`, `IBM Plex Mono`), and complete token stylesheet (`--canvas`, `--surface`, `--surface-sky`, `--cobalt`, `--ink`, `--slate-well`, `prefers-reduced-motion`). Accepts optional `api?: PhiApiClient` for tests.
+  - Ownership / Editable: **Frontend** — **May edit**.
+- **`frontend-react/src/components/TopBar.tsx`**, **`IntakeWorkspace.tsx`**, **`BatchSidebar.tsx`**
+  - Purpose: `TopBar` (skip link, clinical shield mark, intake anchor nav or active `01 Queue`/`02 Redact`/`03 Review` pill stepper, `On-device CPU` chip, live `/api/health` status pill); `IntakeWorkspace` (luminous hero split + interactive dropzone + layered `/example.png` specimen with 2.4x pointer loupe + 4-tile numbered workflow bento + policy split preview + cobalt intake CTA banner); `BatchSidebar` (semantic `<button>` queue items with `ArrowUp`/`ArrowDown` keyboard nav, batch retry/download/clear).
   - Ownership / Editable: **Frontend** — **May edit**.
 - **`frontend-react/src/api.ts`** & **`frontend-react/src/types.ts`**
-  - Purpose: `PhiApi` REST client (`GET /api/health`, `POST /api/process` multipart `files`, `8s` / `180s` timeouts, `VITE_API_BASE_URL` optional override) and TypeScript interfaces matching backend `DocumentResult` / `Entity` / `HandwritingReview` contracts.
+  - Purpose: `PhiApi` REST client (`GET /api/health` including `model`, `POST /api/process` multipart `files`, `8s` / `180s` timeouts, `VITE_API_BASE_URL` optional override) and TypeScript interfaces matching backend `DocumentResult` (`regions`, `raw_extracted_text`, `low_confidence_lines`, `entities`, `handwriting_reviews`, `warnings`).
   - Ownership / Editable: **Frontend** — **May edit client handling; keep backend contracts unchanged**.
 - **`frontend-react/src/imageEditor.ts`** & **`frontend-react/src/components/MaskImage.tsx`**
-  - Purpose: Pointer-drag manual redaction overlay (`MaskImage`) and offscreen HTML5 `<canvas>` `applyPixelMask` flattening black rectangles into PNG bytes.
+  - Purpose: Pointer-drag and keyboard-box (`Arrows`, `Alt+Arrows`, `Enter`, `Escape`) manual redaction overlay (`MaskImage`) with live pixel dimension readout, optional `Mask bounds` (`word` vs `line`) hover-inspectable overlay, `Fit`/`100%` zoom scaling, and offscreen HTML5 `<canvas>` `applyPixelMask` flattening black rectangles into PNG bytes.
   - Ownership / Editable: **Frontend** — **May edit**.
-- **`frontend-react/src/components/ResultView.tsx`** & **`frontend-react/src/components/HandwritingReviewList.tsx`**
-  - Purpose: Responsive 2-panel result viewer (`Detected PHI`, `Full text`, `Masked text` tabs, warnings, manual mask controls) and collapsible `Check handwriting` panel (hidden on `Masked text` tab).
+- **`frontend-react/src/components/ResultView.tsx`**, **`InspectorPanel.tsx`**, **`HandwritingReviewList.tsx`**
+  - Purpose: Rounded clinical viewer card (`ResultView`) enclosing a deep navy `--slate-well` (`#0e1b2e`) inspection mat paired with `InspectorPanel` (segmented `Detected PHI` / `Full text` / `Masked text` switch, cobalt pill category filters, left-accented entity cards, `Copy text` toolbar, `[TOKEN]` blackout stamps, and collapsible `Check handwriting` panel hidden on `Masked text`).
   - Ownership / Editable: **Frontend** — **May edit**.
 - **`frontend-react/src/download.ts`**
   - Purpose: Neutral PNG export (`document-XXX-masked.png`) and client-side ZIP export (`masked-documents.zip` via `jszip`).
   - Ownership / Editable: **Frontend** — **May edit**.
-- **`frontend-react/public/example.png`** & **`favicon.png`**
+- **`frontend/assets/example.png`** -> **`frontend-react/public/example.png`** & **`favicon.png`**
   - Purpose: Copied static assets for the React frontend so `frontend/assets/example.png` stays untouched.
   - Ownership / Editable: **Frontend** — **May edit**.
 - **`frontend-react/src/test/setup.ts`**, **`api.test.ts`**, **`App.test.tsx`**
-  - Purpose: Vitest + Testing Library unit and component tests (`11` passing tests covering API parsing/errors, sequential queue, health-wait, retry, validation, example loading, and `Masked text` tab behavior).
+  - Purpose: Vitest + Testing Library unit and component tests (`12` passing tests covering API parsing/errors, sequential queue, health-wait, retry, validation, example loading, `Mask bounds` overlay, `Escape` key handling, manual mask + undo, and `Masked text` tab behavior).
   - Ownership / Editable: **Frontend** — **May edit**.
 
 ### Frontend (`frontend/` — Preserved Flutter Baseline)
@@ -334,8 +342,8 @@ Follow [FRONTEND_SCOPE.md](FRONTEND_SCOPE.md) before modifying any file.
   - `frontend-react/package.json`, `vite.config.ts`, `eslint.config.js`, `tsconfig*.json`, `index.html`, `public/*`
 - **Preserved Flutter baseline (`frontend/` — kept intact):**
   - `frontend/lib/*`, `frontend/test/*`, `frontend/web/*`, `frontend/pubspec.*`
-- **Documentation files:**
-  - `PROJECT.md`, `CHANGELOG.md`, `FRONTEND_SCOPE.md`, `AGENTS.md`
+- **Documentation & design governance files:**
+  - `PROJECT.md`, `CHANGELOG.md`, `FRONTEND_SCOPE.md`, `AGENTS.md`, `FRONTEND_SKILLS.md`, `FRONTEND_DESIGN_SYSTEM.md`, `.agents/skills/*`, `skills-lock.json`
 - **Must remain untouched (Backend / Shared / Historical):**
   - Everything in `backend/**` (`app/`, `tests/`, `pyproject.toml`, `uv.lock`, `Dockerfile`, `.dockerignore`)
   - Everything in `scripts/**` and `docs/**`

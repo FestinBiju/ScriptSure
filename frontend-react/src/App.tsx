@@ -1,18 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Download,
-  FileUp,
-  Hourglass,
-  Image as ImageIcon,
-  ImagePlus,
-  RefreshCw,
-  X,
-} from 'lucide-react';
 import { ApiException, PhiApi, type PhiApiClient } from './api';
-import { buildZipArchive, downloadBytes, exportName } from './download';
+import { BatchSidebar } from './components/BatchSidebar';
+import { IntakeWorkspace } from './components/IntakeWorkspace';
 import { ResultView } from './components/ResultView';
+import { TopBar } from './components/TopBar';
+import { buildZipArchive, downloadBytes, exportName } from './download';
 import type { HealthStatus, UploadDocument } from './types';
 
 const MAX_FILES = 20;
@@ -33,28 +25,17 @@ function fileExtension(name: string): string {
   return idx >= 0 ? name.slice(idx + 1).toLowerCase() : '';
 }
 
-function healthText(status: HealthStatus): string {
-  switch (status) {
-    case 'loading':
-      return 'Loading OCR models…';
-    case 'checking':
-      return 'Connecting to backend…';
-    case 'error':
-      return 'Model setup failed';
-    default:
-      return 'Backend unavailable';
-  }
-}
-
 export function App({ api: injectedApi }: AppProps) {
   const api = useMemo(() => injectedApi ?? new PhiApi(), [injectedApi]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [documents, setDocuments] = useState<UploadDocument[]>([]);
   const [health, setHealth] = useState<HealthStatus>('checking');
+  const [modelName, setModelName] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [savingMask, setSavingMask] = useState(false);
+  const [draggingOver, setDraggingOver] = useState(false);
   const [selected, setSelected] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -146,6 +127,7 @@ export function App({ api: injectedApi }: AppProps) {
         const nextStatus = (result.status as HealthStatus) || 'error';
         healthRef.current = nextStatus;
         setHealth(nextStatus);
+        if (result.model) setModelName(result.model);
       }
     } catch {
       if (mountedRef.current) {
@@ -269,6 +251,14 @@ export function App({ api: injectedApi }: AppProps) {
     downloadBytes(zipBytes, 'masked-documents.zip', 'application/zip');
   }
 
+  function handleRemoveDocument(id: string) {
+    setDocuments((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      setSelected((current) => (next.length === 0 ? 0 : Math.min(current, next.length - 1)));
+      return next;
+    });
+  }
+
   function handleMaskApplied(docId: string, bytes: Uint8Array) {
     setDocuments((prev) =>
       prev.map((doc) =>
@@ -277,12 +267,34 @@ export function App({ api: injectedApi }: AppProps) {
               ...doc,
               result: {
                 ...doc.result,
+                maskHistory: [...doc.result.maskHistory, doc.result.image],
                 image: bytes,
                 manualMasks: doc.result.manualMasks + 1,
               },
             }
           : doc,
       ),
+    );
+  }
+
+  function handleUndoMask(docId: string) {
+    setDocuments((prev) =>
+      prev.map((doc) => {
+        if (doc.id !== docId || !doc.result || doc.result.maskHistory.length === 0) {
+          return doc;
+        }
+        const nextHistory = doc.result.maskHistory.slice(0, -1);
+        const restoredImage = doc.result.maskHistory[doc.result.maskHistory.length - 1];
+        return {
+          ...doc,
+          result: {
+            ...doc.result,
+            image: restoredImage,
+            maskHistory: nextHistory,
+            manualMasks: Math.max(0, doc.result.manualMasks - 1),
+          },
+        };
+      }),
     );
   }
 
@@ -294,30 +306,21 @@ export function App({ api: injectedApi }: AppProps) {
   const clampedSelected =
     documents.length === 0 ? 0 : Math.min(Math.max(selected, 0), documents.length - 1);
   const active = documents.length === 0 ? null : documents[clampedSelected];
+  const isEmpty = documents.length === 0;
 
   return (
-    <main className="page">
-      <div className="container">
-        <h1 className="app-title">ScriptSure</h1>
-        <p className="app-subtitle">Remove patient information from medical images.</p>
+    <div className="app-shell">
+      <TopBar
+        health={health}
+        modelName={modelName}
+        onRetryHealth={() => void checkHealth()}
+        hasDocuments={!isEmpty}
+        processing={processing}
+        completedCount={completed}
+      />
 
-        <div className="steps" aria-label="Workflow steps">
-          <StepLabel number="1" label="Upload images" active={!processing && completed === 0} />
-          <StepLabel number="2" label="Extract & mask" active={processing} />
-          <StepLabel number="3" label="Review & download" active={!processing && completed > 0} />
-        </div>
-
-        <section className="surface upload-card">
-          {documents.length === 0 && (
-            <>
-              <FileUp className="upload-empty-icon" size={32} />
-              <h2 className="upload-empty-title">Add your documents</h2>
-              <p className="upload-empty-subtitle">
-                Printed, handwritten, or both. One image or a batch.
-              </p>
-            </>
-          )}
-
+      <main id="main-content" className="page">
+        <div className="container">
           <input
             ref={fileInputRef}
             type="file"
@@ -331,227 +334,88 @@ export function App({ api: injectedApi }: AppProps) {
             }}
           />
 
-          <div className="action-row">
-            <button
-              type="button"
-              className="btn-outlined"
-              disabled={processing || picking || savingMask || documents.length >= MAX_FILES}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <ImagePlus size={19} />
-              <span>
-                {picking
-                  ? 'Opening files…'
-                  : documents.length === 0
-                    ? 'Choose images'
-                    : 'Add images'}
-              </span>
-            </button>
-
-            {documents.length === 0 && (
-              <button
-                type="button"
-                className="btn-text"
-                disabled={picking}
-                onClick={() => void handleLoadExample()}
-              >
-                Try an example
-              </button>
-            )}
-
-            {processing && (
-              <span className="processing-text">
-                Processing {attempted + 1} of {documents.length}…
-              </span>
-            )}
-
-            {hasFailed && !processing && (
-              <button
-                type="button"
-                className="btn-outlined"
-                disabled={picking || savingMask || health !== 'ready'}
-                onClick={handleRetryFailed}
-              >
-                <RefreshCw size={18} />
-                <span>Retry failed images</span>
-              </button>
-            )}
-
-            {completed > 1 && (
-              <button
-                type="button"
-                className="btn-outlined"
-                disabled={processing || savingMask}
-                onClick={() => void handleDownloadAll()}
-              >
-                <Download size={19} />
-                <span>Download all ({completed})</span>
-              </button>
-            )}
-
-            {documents.length > 0 && (
-              <button
-                type="button"
-                className="btn-text"
-                disabled={processing || picking || savingMask}
-                onClick={() => {
+          {isEmpty ? (
+            <IntakeWorkspace
+              picking={picking}
+              processing={processing}
+              savingMask={savingMask}
+              draggingOver={draggingOver}
+              notice={notice}
+              onDragState={setDraggingOver}
+              onDropFiles={handleChooseFiles}
+              onChooseClick={() => fileInputRef.current?.click()}
+              onLoadExample={() => void handleLoadExample()}
+            />
+          ) : (
+            <div className="workbench-layout">
+              <BatchSidebar
+                documents={documents}
+                selectedIndex={clampedSelected}
+                maxFiles={MAX_FILES}
+                processing={processing}
+                picking={picking}
+                savingMask={savingMask}
+                health={health}
+                attempted={attempted}
+                completed={completed}
+                hasFailed={hasFailed}
+                notice={notice}
+                onSelect={setSelected}
+                onRemove={handleRemoveDocument}
+                onAddImages={() => fileInputRef.current?.click()}
+                onRetryFailed={handleRetryFailed}
+                onDownloadAll={() => void handleDownloadAll()}
+                onClear={() => {
                   setDocuments([]);
                   setSelected(0);
                   setNotice(null);
                 }}
-              >
-                Clear
-              </button>
-            )}
-          </div>
+              />
 
-          <p className="constraints-hint">
-            PNG, JPG, WebP · Up to 20 images · 15 MB per image
-          </p>
+              <div className="workbench-stage">
+                {active?.error && (
+                  <div className="message-box active-error" role="alert">
+                    {active.error}
+                  </div>
+                )}
 
-          {health !== 'ready' && (
-            <div className="health-row">
-              <span className="health-dot" />
-              <span>{healthText(health)}</span>
-              {(health === 'offline' || health === 'error') && (
-                <button
-                  type="button"
-                  className="btn-icon"
-                  aria-label="Retry connection"
-                  title="Retry connection"
-                  onClick={() => void checkHealth()}
-                >
-                  <RefreshCw size={16} />
-                </button>
-              )}
+                {active?.result ? (
+                  <ResultView
+                    key={active.id}
+                    document={active}
+                    onMaskBusy={setSavingMask}
+                    onMaskApplied={handleMaskApplied}
+                    onUndoMask={handleUndoMask}
+                    onDownload={() => {
+                      if (!active.result) return;
+                      downloadBytes(active.result.image, exportName(clampedSelected), 'image/png');
+                    }}
+                  />
+                ) : (
+                  active &&
+                  !active.error && (
+                    <section className="surface pending-stage" aria-live="polite">
+                      <div className="spinner" aria-hidden="true" />
+                      <div>
+                        <h2 className="pending-stage__title">
+                          {active.status === 'processing'
+                            ? `Redacting ${active.name}…`
+                            : `${active.name} is queued`}
+                        </h2>
+                        <p className="pending-stage__desc">
+                          {health === 'ready'
+                            ? 'Running local OCR, PHI detection, and pixel masking.'
+                            : 'Waiting for local OCR models to finish loading.'}
+                        </p>
+                      </div>
+                    </section>
+                  )
+                )}
+              </div>
             </div>
           )}
-
-          {notice && <div className="message-box">{notice}</div>}
-
-          {documents.length > 0 && (
-            <>
-              <hr className="doc-divider" />
-              <div className="doc-list">
-                {documents.map((doc, index) => {
-                  const statusColor =
-                    doc.status === 'processing' || doc.status === 'complete'
-                      ? 'var(--teal)'
-                      : doc.status === 'error'
-                        ? 'var(--error)'
-                        : 'var(--muted)';
-                  const statusLabel =
-                    doc.status === 'queued'
-                      ? 'Queued'
-                      : doc.status === 'processing'
-                        ? 'Processing'
-                        : doc.status === 'complete'
-                          ? 'Processed'
-                          : 'Failed';
-                  return (
-                    <div
-                      key={doc.id}
-                      role="button"
-                      tabIndex={0}
-                      className={`doc-row ${clampedSelected === index ? 'doc-row--selected' : ''}`}
-                      onClick={() => {
-                        if (!savingMask) setSelected(index);
-                      }}
-                      onKeyDown={(event) => {
-                        if ((event.key === 'Enter' || event.key === ' ') && !savingMask) {
-                          event.preventDefault();
-                          setSelected(index);
-                        }
-                      }}
-                    >
-                      <span style={{ color: statusColor, display: 'inline-flex' }}>
-                        {doc.status === 'queued' && <ImageIcon size={18} />}
-                        {doc.status === 'processing' && <Hourglass size={18} />}
-                        {doc.status === 'complete' && <CheckCircle2 size={18} />}
-                        {doc.status === 'error' && <AlertCircle size={18} />}
-                      </span>
-                      <span className="doc-row__name">{doc.name}</span>
-                      <span className="doc-row__status" style={{ color: statusColor }}>
-                        {statusLabel}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn-icon"
-                        aria-label={`Remove ${doc.name}`}
-                        title="Remove image"
-                        disabled={processing || picking || savingMask}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setDocuments((prev) => {
-                            const next = prev.filter((item) => item.id !== doc.id);
-                            setSelected((current) =>
-                              next.length === 0 ? 0 : Math.min(current, next.length - 1),
-                            );
-                            return next;
-                          });
-                        }}
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
-
-        {processing && documents.length > 0 && (
-          <div
-            className="progress-track"
-            role="progressbar"
-            aria-valuenow={attempted}
-            aria-valuemin={0}
-            aria-valuemax={documents.length}
-          >
-            <div
-              className="progress-bar"
-              style={{ width: `${(attempted / documents.length) * 100}%` }}
-            />
-          </div>
-        )}
-
-        {active?.error && <div className="message-box active-error">{active.error}</div>}
-
-        {active?.result && (
-          <ResultView
-            key={active.id}
-            document={active}
-            onMaskBusy={setSavingMask}
-            onMaskApplied={handleMaskApplied}
-            onDownload={() => {
-              if (!active.result) return;
-              downloadBytes(active.result.image, exportName(clampedSelected), 'image/png');
-            }}
-          />
-        )}
-      </div>
-    </main>
-  );
-}
-
-function StepLabel({
-  number,
-  label,
-  active,
-}: {
-  number: string;
-  label: string;
-  active: boolean;
-}) {
-  return (
-    <div className="step-label">
-      <span className={`step-label__badge ${active ? 'step-label__badge--active' : ''}`}>
-        {number}
-      </span>
-      <span className={`step-label__text ${active ? 'step-label__text--active' : ''}`}>
-        {label}
-      </span>
+        </div>
+      </main>
     </div>
   );
 }
