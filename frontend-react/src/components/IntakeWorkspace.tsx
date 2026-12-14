@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import { useState } from 'react';
 import {
   ArrowUpRight,
@@ -41,50 +42,54 @@ export function IntakeWorkspace({
 
   return (
     <div className="intake-page">
-      {/* Band 1: Luminous Clinical Hero Split + Layered Specimen Showcase */}
-      <section className="hero-band" aria-labelledby="hero-heading">
-        <div className="hero-grid">
+      {/* Act 1: Apple Editorial Product Hero + Specimen Liquid Glass Showcase */}
+      <section className="hero-apple" aria-labelledby="hero-heading">
+        <div className="hero-apple__backdrop" aria-hidden="true" />
+
+        <div className="section-shell hero-grid">
           <div className="hero-copy-col">
-            <div className="hero-pill">
+            <div className="eyebrow-glass">
               <ShieldCheck size={14} aria-hidden="true" />
               <span>Local CPU · Clinical De-Identification</span>
             </div>
 
             <h1 id="hero-heading" className="hero-title">
-              Keep clinical scans readable.{' '}
-              <span className="hero-title__accent">Redact patient identity.</span>
+              Keep clinical clarity. <span className="hero-title__muted">Mask identity on-device.</span>
             </h1>
 
             <p className="hero-lead">
-              Process printed prescriptions, laboratory sheets, and handwritten notes strictly on
-              your machine. Names, addresses, phones, and IDs become opaque black pixels while
-              clinical dates and dosages remain legible.
+              Process printed prescriptions, laboratory sheets, and handwritten bedside notes
+              strictly on your workstation. Identifiers flatten into permanent black pixels while
+              dates and dosages remain readable.
             </p>
 
-            <div className="trust-strip" aria-label="Local privacy guarantees">
-              <span className="trust-item">
-                <span className="trust-item__icon" aria-hidden="true">
-                  <Lock size={14} />
-                </span>
-                <span>Zero cloud uploads</span>
-              </span>
-              <span className="trust-item">
-                <span className="trust-item__icon" aria-hidden="true">
-                  <CalendarCheck2 size={14} />
-                </span>
-                <span>Clinical dates kept</span>
-              </span>
-              <span className="trust-item">
-                <span className="trust-item__icon" aria-hidden="true">
-                  <FileCheck2 size={14} />
-                </span>
-                <span>EXIF stripped cleanly</span>
-              </span>
+            <div className="hero-cta-row">
+              <button
+                type="button"
+                className="btn-apple btn-apple-filled btn-apple-lg"
+                disabled={busy}
+                onClick={onChooseClick}
+              >
+                <ImagePlus size={16} aria-hidden="true" />
+                <span>{picking ? 'Opening files…' : 'Choose images'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-apple btn-apple-tinted btn-apple-lg"
+                disabled={busy}
+                onClick={onLoadExample}
+              >
+                <span>Try an example</span>
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </button>
             </div>
 
-            <div
+            <motion.div
               id="intake-dropzone"
-              className={`dropzone-card ${draggingOver ? 'dropzone-card--active' : ''}`}
+              className={`dropzone-sheet ${draggingOver ? 'dropzone-sheet--active' : ''}`}
+              animate={{ scale: draggingOver ? 1.015 : 1 }}
+              transition={{ type: 'spring', bounce: 0, visualDuration: 0.24 }}
               onDragEnter={(event) => {
                 event.preventDefault();
                 onDragState(true);
@@ -103,62 +108,56 @@ export function IntakeWorkspace({
                 onDropFiles(event.dataTransfer.files);
               }}
             >
-              <div className="dropzone-card__head">
-                <span className="medallion medallion--soft" aria-hidden="true">
-                  <FileUp size={20} />
+              <div className="dropzone-sheet__inner">
+                <span className="dropzone-sheet__icon" aria-hidden="true">
+                  <FileUp size={18} />
                 </span>
                 <div>
-                  <h2 className="dropzone-card__title">Drop scans here or select files</h2>
-                  <p className="dropzone-card__specs">
-                    PNG, JPEG, still WebP — max 20&nbsp;images, 15&nbsp;MB per scan, 80&nbsp;MB batch
-                  </p>
+                  <div className="dropzone-sheet__title">Drop medical scans anywhere in this tray</div>
+                  <div className="dropzone-sheet__meta">
+                    PNG, JPEG, still WebP · Up to 20 images · 15 MB per scan · 80 MB batch
+                  </div>
                 </div>
-              </div>
-
-              <div className="dropzone-card__actions">
-                <button
-                  type="button"
-                  className="btn-primary-pill btn-with-circle"
-                  disabled={busy}
-                  onClick={onChooseClick}
-                >
-                  <span>{picking ? 'Opening files…' : 'Choose images'}</span>
-                  <span className="btn-circle-badge" aria-hidden="true">
-                    <ImagePlus size={14} />
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-secondary-pill"
-                  disabled={busy}
-                  onClick={onLoadExample}
-                >
-                  <span>Try an example</span>
-                  <ArrowUpRight size={15} aria-hidden="true" />
-                </button>
               </div>
 
               {notice && (
-                <div className="message-box" role="alert">
+                <div className="message-box dropzone-notice" role="alert">
                   {notice}
                 </div>
               )}
+            </motion.div>
+
+            <div className="guarantee-inline" aria-label="Privacy guarantees">
+              <span className="guarantee-item">
+                <Lock size={13} aria-hidden="true" />
+                <span>Zero cloud uploads</span>
+              </span>
+              <span className="guarantee-item">
+                <CalendarCheck2 size={13} aria-hidden="true" />
+                <span>Clinical dates preserved</span>
+              </span>
+              <span className="guarantee-item">
+                <FileCheck2 size={13} aria-hidden="true" />
+                <span>EXIF stripped cleanly</span>
+              </span>
             </div>
           </div>
 
+          {/* Right: macOS Preview Specimen Frame with Interactive Optical Loupe + Liquid Glass Bar */}
           <div className="hero-showcase-col">
-            <div className="showcase-stage">
-              <div className="showcase-stage__top">
-                <span className="specimen-chip">
-                  <span className="specimen-chip__dot" aria-hidden="true" />
-                  <span>Specimen plate · 1400 × 1550 px</span>
-                </span>
-                <span className="specimen-meta-tag">Fictional test record</span>
+            <div className="specimen-shell squircle-surface">
+              <div className="specimen-shell__chrome">
+                <div className="chrome-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+                <span className="specimen-shell__title">example.png · 1400 × 1550 px</span>
+                <span className="specimen-shell__tag">Specimen</span>
               </div>
 
               <div
-                className="specimen-frame"
+                className="specimen-stage"
                 onMouseMove={(event) => {
                   const rect = event.currentTarget.getBoundingClientRect();
                   const x = ((event.clientX - rect.left) / rect.width) * 100;
@@ -173,7 +172,7 @@ export function IntakeWorkspace({
                 <img
                   src="/example.png"
                   alt="Sample clinical visit note containing fictional patient details ready for local PHI masking"
-                  className="specimen-frame__img"
+                  className="specimen-stage__img"
                 />
 
                 {loupe && (
@@ -188,201 +187,189 @@ export function IntakeWorkspace({
                     }}
                   />
                 )}
-              </div>
 
-              <div className="showcase-float-card">
-                <div className="showcase-float-card__copy">
-                  <span className="showcase-float-card__label">Interactive verification</span>
-                  <strong className="showcase-float-card__title">
-                    Inspect sample OCR &amp; mask coverage
-                  </strong>
+                <div className="specimen-glass-hud glass--liquid">
+                  <div>
+                    <div className="specimen-glass-hud__kicker">Interactive specimen</div>
+                    <div className="specimen-glass-hud__sub">Move cursor to inspect print detail</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-apple btn-apple-filled btn-xs-capsule"
+                    disabled={busy}
+                    onClick={onLoadExample}
+                  >
+                    <ScanSearch size={14} aria-hidden="true" />
+                    <span>Process sample</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn-primary-pill btn-sm-pill"
-                  disabled={busy}
-                  onClick={onLoadExample}
-                >
-                  <ScanSearch size={15} aria-hidden="true" />
-                  <span>Process sample</span>
-                </button>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Band 2: Ref 2/4 Numbered Bento Pipeline Grid */}
-      <section id="pipeline-bento" className="pipeline-section" aria-labelledby="pipeline-heading">
+      {/* Act 2: Apple Bento Grid — Local Silicon & Deterministic Pipeline */}
+      <section id="pipeline-bento" className="apple-section" aria-labelledby="pipeline-heading">
         <div className="section-shell">
-          <div className="section-head-split">
-            <div>
-              <span className="section-tag">Redaction workflow</span>
-              <h2 id="pipeline-heading" className="section-title">
-                Four deterministic stages from scan to clean export
-              </h2>
-            </div>
-            <p className="section-lead">
-              Built for busy clinical teams who need repeatable automatic masking paired with full
-              human oversight before records ever leave the workstation.
-            </p>
+          <div className="section-header-apple">
+            <span className="section-kicker">Architecture</span>
+            <h2 id="pipeline-heading" className="section-headline">
+              Designed like an optical darkroom. Built to stay offline.
+            </h2>
           </div>
 
-          <div className="bento-grid">
-            <article className="bento-card">
-              <div className="bento-card__top">
-                <span className="bento-num" aria-hidden="true">
-                  01
-                </span>
-                <span className="medallion medallion--soft" aria-hidden="true">
-                  <FileUp size={18} />
-                </span>
+          <div className="apple-bento-grid">
+            <article className="bento-tile bento-tile--hardware squircle-surface">
+              <div className="bento-tile__badge">
+                <Cpu size={16} aria-hidden="true" />
+                <span>On-Device Engine</span>
               </div>
-              <h3 className="bento-card__title">Validate &amp; queue scans</h3>
-              <p className="bento-card__body">
-                Drop up to 20 PNG, JPEG, or still WebP records at once with immediate client-side
-                format and size checks.
-              </p>
-              <span className="bento-card__foot">Sequential safe queue</span>
+              <h3 className="bento-tile__headline">
+                Four deterministic stages from scan intake to stripped PNG export.
+              </h3>
+              <ol className="pipeline-steps-list">
+                <li>
+                  <span className="step-index">01</span>
+                  <div>
+                    <strong>Client validation</strong>
+                    <span>Format and size verification for up to 20 files before processing.</span>
+                  </div>
+                </li>
+                <li>
+                  <span className="step-index">02</span>
+                  <div>
+                    <strong>Local OCR &amp; ensemble</strong>
+                    <span>PP-OCRv6 models run strictly on CPU alongside handwriting reads.</span>
+                  </div>
+                </li>
+                <li>
+                  <span className="step-index">03</span>
+                  <div>
+                    <strong>Opaque pixel masking</strong>
+                    <span>Patient names, locations, phones, SSNs, and IDs turn pure black.</span>
+                  </div>
+                </li>
+                <li>
+                  <span className="step-index">04</span>
+                  <div>
+                    <strong>Manual verify &amp; ZIP</strong>
+                    <span>Zoom 100%, stamp extra boxes, undo history, strip EXIF cleanly.</span>
+                  </div>
+                </li>
+              </ol>
             </article>
 
-            <article className="bento-card bento-card--cobalt">
-              <div className="bento-card__top">
-                <span className="bento-num bento-num--inverse" aria-hidden="true">
-                  02
-                </span>
-                <span className="medallion medallion--inverse" aria-hidden="true">
-                  <Cpu size={18} />
-                </span>
-              </div>
-              <h3 className="bento-card__title">On-device OCR &amp; ensemble</h3>
-              <p className="bento-card__body">
-                Local PP-OCRv6 models and crop ensembles extract printed labels and handwritten
-                alternatives entirely offline.
+            <article className="bento-tile apple-card squircle-surface">
+              <span className="tile-icon-box tile-icon-box--green" aria-hidden="true">
+                <CalendarCheck2 size={18} />
+              </span>
+              <h3 className="bento-tile__title">Chronology stays intact</h3>
+              <p className="bento-tile__desc">
+                Dates of birth, appointment timestamps, drug dosages, and bedside instructions remain
+                unmasked by clinical policy.
               </p>
-              <span className="bento-pill-inverse">100% local CPU execution</span>
             </article>
 
-            <article className="bento-card">
-              <div className="bento-card__top">
-                <span className="bento-num" aria-hidden="true">
-                  03
-                </span>
-                <span className="medallion medallion--soft" aria-hidden="true">
-                  <ShieldAlert size={18} />
-                </span>
-              </div>
-              <h3 className="bento-card__title">Surgical PHI masking</h3>
-              <p className="bento-card__body">
-                Names, street locations, phones, SSNs, and medical IDs are flattened to opaque black
-                pixels while dates stay legible.
+            <article className="bento-tile apple-card squircle-surface">
+              <span className="tile-icon-box tile-icon-box--blue" aria-hidden="true">
+                <FileCheck2 size={18} />
+              </span>
+              <h3 className="bento-tile__title">Zero leftover metadata</h3>
+              <p className="bento-tile__desc">
+                Every saved document renders into a fresh RGB canvas with camera EXIF stripped and
+                neutral export names (<code className="inline-code">redacted-document-N.png</code>).
               </p>
-              <span className="bento-card__foot">Dates preserved by policy</span>
-            </article>
-
-            <article className="bento-card">
-              <div className="bento-card__top">
-                <span className="bento-num" aria-hidden="true">
-                  04
-                </span>
-                <span className="medallion medallion--soft" aria-hidden="true">
-                  <FileCheck2 size={18} />
-                </span>
-              </div>
-              <h3 className="bento-card__title">Manual verify &amp; export</h3>
-              <p className="bento-card__body">
-                Inspect bounds at 100% scale, stamp extra boxes with pointer or keyboard, undo
-                edits, and save stripped PNGs or ZIPs.
-              </p>
-              <span className="bento-card__foot">Zero EXIF metadata</span>
             </article>
           </div>
         </div>
       </section>
 
-      {/* Band 3: Ref 3/5 Split Clinical Policy & Audit Structure */}
-      <section id="policy-overview" className="policy-section" aria-labelledby="policy-heading">
+      {/* Act 3: Inset Grouped Policy List + Redacted Transcript Anatomy */}
+      <section id="policy-overview" className="apple-section apple-section--grouped" aria-labelledby="policy-heading">
         <div className="section-shell policy-split">
-          <div className="policy-preview-well" aria-hidden="true">
-            <div className="policy-preview-card">
-              <div className="policy-preview-card__head">
-                <span>Redacted transcript view</span>
-                <span className="preview-emerald-tag">Dates kept</span>
+          <div className="transcript-showcase apple-card squircle-surface" aria-hidden="true">
+            <div className="transcript-showcase__head">
+              <span>Redacted transcript view</span>
+              <span className="policy-pill">
+                <ShieldCheck size={12} />
+                <span>Dates kept</span>
+              </span>
+            </div>
+            <div className="transcript-showcase__code">
+              <div>
+                <span className="preview-key">Patient name:</span>{' '}
+                <span className="redacted-token">[NAME]</span>
               </div>
-              <div className="policy-preview-lines">
-                <div>
-                  <span className="preview-key">Patient name:</span>{' '}
-                  <span className="preview-token">[NAME]</span>
-                </div>
-                <div>
-                  <span className="preview-key">DOB:</span> 14/03/1987
-                </div>
-                <div>
-                  <span className="preview-key">Address:</span>{' '}
-                  <span className="preview-token">[GEOGRAPHIC]</span>, Illinois
-                </div>
-                <div>
-                  <span className="preview-key">Phone:</span>{' '}
-                  <span className="preview-token">[PHONE]</span>
-                </div>
-                <div className="preview-divider" />
-                <div>
-                  <span className="preview-key">Clinical notes:</span> Mild cough for three days.
-                </div>
+              <div>
+                <span className="preview-key">DOB:</span> 14/03/1987
+              </div>
+              <div>
+                <span className="preview-key">Address:</span>{' '}
+                <span>
+                  <span className="redacted-token">[GEOGRAPHIC]</span>, Illinois
+                </span>
+              </div>
+              <div>
+                <span className="preview-key">Phone:</span>{' '}
+                <span className="redacted-token">[PHONE]</span>
+              </div>
+              <div className="transcript-divider" />
+              <div>
+                <span className="preview-key">Clinical notes:</span> Mild cough for three days.
               </div>
             </div>
-
-            <div className="policy-preview-float">
-              <Sparkles size={15} className="policy-preview-float__icon" />
+            <div className="transcript-showcase__note glass-subtle">
+              <Sparkles size={15} className="note-icon" />
               <div>
                 <strong>Handwriting alternatives reviewed separately</strong>
-                <span>Stay isolated from final redacted text</span>
+                <span>Never blended blindly into your final redacted text.</span>
               </div>
             </div>
           </div>
 
           <div className="policy-details-col">
-            <span className="section-tag">Governance &amp; output safety</span>
-            <h2 id="policy-heading" className="section-title">
-              Transparent redaction rules without sacrificing clinical meaning
+            <span className="section-kicker">Policy &amp; Trust</span>
+            <h2 id="policy-heading" className="section-headline">
+              Transparent redaction rules without sacrificing care context.
             </h2>
 
-            <div className="policy-rows">
-              <div className="policy-row">
-                <span className="medallion medallion--cobalt-soft" aria-hidden="true">
-                  <ShieldAlert size={18} />
+            <div className="ios-grouped-list">
+              <div className="ios-grouped-row">
+                <span className="tile-icon-box tile-icon-box--red" aria-hidden="true">
+                  <ShieldAlert size={16} />
                 </span>
                 <div>
-                  <h3 className="policy-row__title">Sensitive identifiers redacted</h3>
-                  <p className="policy-row__desc">
-                    Patient, relative, and employer names alongside street addresses, postal codes,
-                    phone numbers, SSNs, and account identifiers.
+                  <h3 className="ios-grouped-row__title">Identifiers masked immediately</h3>
+                  <p className="ios-grouped-row__desc">
+                    Patient, relative, and employer names alongside addresses, postal codes, phones,
+                    SSNs, and clinical record IDs.
                   </p>
                 </div>
               </div>
 
-              <div className="policy-row">
-                <span className="medallion medallion--cobalt-soft" aria-hidden="true">
-                  <CalendarCheck2 size={18} />
+              <div className="ios-grouped-row">
+                <span className="tile-icon-box tile-icon-box--green" aria-hidden="true">
+                  <CalendarCheck2 size={16} />
                 </span>
                 <div>
-                  <h3 className="policy-row__title">Clinical chronology &amp; dosages retained</h3>
-                  <p className="policy-row__desc">
-                    Dates (including DOB), clinician instructions, drug dosages, vitals, and
-                    handwritten bedside observations stay readable for downstream care.
+                  <h3 className="ios-grouped-row__title">Clinical meaning preserved</h3>
+                  <p className="ios-grouped-row__desc">
+                    Prescription schedules, visit chronology, allergies, and clinical notes stay
+                    clearly readable for review.
                   </p>
                 </div>
               </div>
 
-              <div className="policy-row">
-                <span className="medallion medallion--cobalt-soft" aria-hidden="true">
-                  <FileCheck2 size={18} />
+              <div className="ios-grouped-row">
+                <span className="tile-icon-box tile-icon-box--blue" aria-hidden="true">
+                  <FileCheck2 size={16} />
                 </span>
                 <div>
-                  <h3 className="policy-row__title">Irreversible pixel &amp; metadata flattening</h3>
-                  <p className="policy-row__desc">
-                    Exports render into fresh opaque RGB PNG frames with all EXIF metadata
-                    stripped and neutral anonymized filenames (<code className="inline-code">redacted-document-N.png</code>).
+                  <h3 className="ios-grouped-row__title">Keyboard &amp; pointer refinement</h3>
+                  <p className="ios-grouped-row__desc">
+                    Toggle automatic bounding boxes or draw manual redaction boxes using pointer
+                    drag or keyboard arrows before saving.
                   </p>
                 </div>
               </div>
@@ -391,21 +378,20 @@ export function IntakeWorkspace({
         </div>
       </section>
 
-      {/* Band 4: Ref 1/3 Full-Width Cobalt Intake Band */}
-      <section className="cta-band-section" aria-label="Start redacting">
+      {/* Act 4: Restrained Launch Strip & Clean Footer */}
+      <section className="apple-section" aria-label="Start redacting">
         <div className="section-shell">
-          <div className="cta-banner">
-            <div className="cta-banner__copy">
-              <h2 className="cta-banner__title">Ready to prepare clinical documents safely?</h2>
-              <p className="cta-banner__desc">
-                Select scans from your workstation or inspect the built-in specimen note with live
-                bounding-box tools.
+          <div className="launch-panel apple-card squircle-surface">
+            <div className="launch-panel__copy">
+              <h2 className="launch-panel__title">Ready to inspect clinical records locally?</h2>
+              <p className="launch-panel__desc">
+                Select scans from your workstation or launch the built-in specimen note in seconds.
               </p>
             </div>
-            <div className="cta-banner__actions">
+            <div className="launch-panel__actions">
               <button
                 type="button"
-                className="btn-white-pill"
+                className="btn-apple btn-apple-filled btn-apple-lg"
                 disabled={busy}
                 onClick={onChooseClick}
               >
@@ -414,12 +400,12 @@ export function IntakeWorkspace({
               </button>
               <button
                 type="button"
-                className="btn-cobalt-outline-pill"
+                className="btn-apple btn-apple-tinted btn-apple-lg"
                 disabled={busy}
                 onClick={onLoadExample}
               >
                 <span>Launch sample review</span>
-                <ArrowUpRight size={15} aria-hidden="true" />
+                <ArrowUpRight size={16} aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -428,8 +414,8 @@ export function IntakeWorkspace({
 
       <footer className="site-footer">
         <div className="section-shell site-footer__inner">
-          <span>ScriptSure · On-device Clinical PHI Redaction Workbench</span>
-          <span>Zero external telemetry · Always review automated masks before release</span>
+          <span>ScriptSure · On-device Clinical PHI Redaction</span>
+          <span>Zero cloud telemetry · Verify automated masks prior to sharing</span>
         </div>
       </footer>
     </div>

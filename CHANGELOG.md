@@ -25,6 +25,32 @@ Append a new dated entry at the **top**, immediately below this instruction bloc
 
 ## Project history
 
+### 2026-12-14 20:08 (+05:30) — Complete Apple Design Language rebuild (HIG + Liquid Glass + Light/Dark + Motion springs)
+- **Contributor / agent:** Frontend contributor / AI coding assistant
+- **Branch:** `feature/frontend-arjun` (stashed prior uncommitted WIP cleanly and started from commit `a043e2e`)
+- **Category:** Setup / UI / UX / Design System / Accessibility / Documentation
+- **Summary:** Restored `a043e2e` cleanly after stashing uncommitted edits (`wip-before-restore-a043e2e`), installed the complete `apple-design` skill (`.agents/skills/apple-design/` from `bowen31337/apple-design`, extending `emilkowalski/skills` WWDC fluid interfaces) alongside `motion ^15.0.2` for React 18 spring physics, re-authored `FRONTEND_DESIGN_SYSTEM.md` and `FRONTEND_IMPLEMENTATION.md`, updated `FRONTEND_SKILLS.md` and `PROJECT.md`, and rebuilt every `frontend-react/` screen and component around Apple HIG clarity, deference, and depth. Added Light & Dark appearances (`prefers-color-scheme` + persistent `[data-theme]` toggle), scroll-condensing Liquid Glass header with top specular rim and edge scrim (plus Chromium-gated `#liquid-refraction` SVG displacement), SF optical typography stack with local `IBM Plex Sans`/`IBM Plex Mono` fallbacks, Motion `layoutId` spring-driven Segmented Controls (`TopBar`, `InspectorPanel`), macOS Preview `/example.png` specimen frame with 2.4x pointer loupe and dark optical HUD bar, darkroom Bento grid, iOS grouped policy list, origin-anchored viewer policy popover, and tactile `:active` (`scale(0.97)`) feedback. Verified Light and Dark modes live in headless Edge across `1440px`, `1024px`, `768px`, and `390px`, fixing `MaskImage` `.mask-stage` Fit-mode scaling/overlay class mapping, Light-mode specimen HUD contrast, instant editing-banner toggle, and mobile badge wrapping.
+- **Files changed:**
+  - `.agents/skills/apple-design/`, `skills-lock.json`, `FRONTEND_SKILLS.md` — Installed `apple-design` (`SKILL.md`, `references/`, `assets/tokens.css`, `tailwind.css`, `demos/`) cleanly via `npx skills add --agent antigravity --copy -y`.
+  - `FRONTEND_DESIGN_SYSTEM.md`, `FRONTEND_IMPLEMENTATION.md`, `PROJECT.md` — Documented Apple semantic Light/Dark tokens, Liquid Glass layers, optical typography, component architecture, and `motion` integration.
+  - `frontend-react/package.json`, `frontend-react/package-lock.json`, `frontend-react/index.html`, `frontend-react/src/main.tsx` — Added `motion ^15.0.2` and configured adaptive Light/Dark `theme-color` meta tags and optical fallback font imports.
+  - `frontend-react/src/App.tsx` — Wrapped workspace in `<MotionConfig reducedMotion="user">`, added shared `#liquid-refraction` SVG filter, persistent Light/Dark theme switcher state, and Apple pending-state card.
+  - `frontend-react/src/components/TopBar.tsx` — Rebuilt scroll-condensing Liquid Glass topbar (`glass-nav` + `.nav-scrim`), squircle mark, spring `layoutId` workflow stepper, Light/Dark appearance button, `On-device` chip, and `/api/health` pill.
+  - `frontend-react/src/components/IntakeWorkspace.tsx` — Rebuilt landing & triage experience with Apple hero, spring drag-over dropzone tray, macOS Preview specimen window + 2.4x pointer loupe + dark optical glass `Process sample` bar, 3-tile darkroom Bento, redacted transcript preview + iOS grouped policy rows, launch panel, and footer.
+  - `frontend-react/src/components/BatchSidebar.tsx`, `ResultView.tsx`, `InspectorPanel.tsx`, `HandwritingReviewList.tsx` — Rebuilt entire 3-pane workbench with frosted sidebar rows, origin-anchored `Active masking policy` popover, `glass-hud` manual masking banner, Motion `layoutId` spring Segmented Control, grouped entity rows, and spring-rotated handwriting accordion.
+  - `frontend-react/src/styles.css` — Complete token-driven Apple stylesheet (Light & Dark modes, `-webkit-backdrop-filter` + `@supports`, `prefers-reduced-transparency`, `prefers-contrast: more`, `prefers-reduced-motion`, and breakpoints `1320px`, `1180px`, `960px`, `820px`, `520px`).
+  - `CHANGELOG.md` — Recorded this task and final checks.
+- **Behavior / impact:** Delivers a cohesive, native-feeling Apple-grade clinical de-identification application in both Light and Dark appearances with fluid spring interactions and full accessibility/backend preservation.
+- **Backend impact:** None (zero changes to `backend/`, `frontend/`, `scripts/`, `docs/`, `run.ps1`, `run.sh`, or API contracts).
+- **Validation:**
+  - `npm run typecheck` (`tsc -b --noEmit`): passed.
+  - `npm run lint` (`eslint .`): passed.
+  - `npm test` (`vitest run`): 2 test files, 12 tests passed.
+  - `npm run build` (`tsc -b && vite build`): passed.
+  - Live headless Edge preview (`http://127.0.0.1:8080/` + FastAPI `http://127.0.0.1:8000`): visually inspected Light and Dark modes across `1440px`, `1024px`, `768px`, and `390px` with `0` horizontal overflow and `0` runtime exceptions.
+- **Known issues / follow-up:** Changes remain uncommitted on `feature/frontend-arjun` per workflow rules; previous WIP remains safely saved in `git stash` (`wip-before-restore-a043e2e`).
+- **Related commit / PR:** Base commit `a043e2ea3e83ded13c93d71df1b520e961bebd29`; changes uncommitted.
+
 ### 2026-12-14 12:15 (+05:30) — Reference-driven Luminous Clinical Blue & Precision Bento redesign
 - **Contributor / agent:** Frontend contributor / AI coding assistant
 - **Branch:** `feature/frontend-arjun` (tracking `origin/feature/frontend-arjun` at `f44cf82`)

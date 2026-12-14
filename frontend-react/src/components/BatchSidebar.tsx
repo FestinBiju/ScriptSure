@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -61,7 +62,7 @@ export function BatchSidebar({
   }
 
   return (
-    <aside className="batch-card" aria-label="Document queue">
+    <aside className="apple-card batch-card" aria-label="Document queue">
       <div className="batch-card__head">
         <div>
           <h2 className="panel-title">Batch queue</h2>
@@ -72,7 +73,7 @@ export function BatchSidebar({
 
         <button
           type="button"
-          className="btn-ghost-pill"
+          className="btn-tinted-sm"
           disabled={processing || picking || savingMask}
           onClick={onClear}
         >
@@ -83,7 +84,7 @@ export function BatchSidebar({
       <div className="batch-card__controls">
         <button
           type="button"
-          className="btn-secondary-pill btn-full"
+          className="btn-apple btn-apple-tinted btn-full"
           disabled={processing || picking || savingMask || documents.length >= maxFiles}
           onClick={onAddImages}
         >
@@ -94,7 +95,7 @@ export function BatchSidebar({
         {hasFailed && !processing && (
           <button
             type="button"
-            className="btn-secondary-pill btn-full"
+            className="btn-apple btn-apple-neutral btn-full"
             disabled={picking || savingMask || health !== 'ready'}
             onClick={onRetryFailed}
           >
@@ -106,7 +107,7 @@ export function BatchSidebar({
         {completed > 1 && (
           <button
             type="button"
-            className="btn-primary-pill btn-full"
+            className="btn-apple btn-apple-filled btn-full"
             disabled={processing || savingMask}
             onClick={onDownloadAll}
           >
@@ -122,9 +123,11 @@ export function BatchSidebar({
             Processing {Math.min(attempted + 1, documents.length)} of {documents.length}…
           </div>
           <div className="progress-track">
-            <div
+            <motion.div
               className="progress-track__fill"
-              style={{ width: `${(attempted / Math.max(documents.length, 1)) * 100}%` }}
+              initial={false}
+              animate={{ width: `${(attempted / Math.max(documents.length, 1)) * 100}%` }}
+              transition={{ type: 'spring', bounce: 0, visualDuration: 0.35 }}
             />
           </div>
         </div>
@@ -196,11 +199,11 @@ function StatusIcon({ status }: { status: UploadDocument['status'] }) {
     case 'queued':
       return <Hourglass size={15} className="status-ico--muted" />;
     case 'processing':
-      return <ImageIcon size={15} className="status-ico--cobalt" />;
+      return <ImageIcon size={15} className="status-ico--accent" />;
     case 'complete':
-      return <CheckCircle2 size={15} className="status-ico--emerald" />;
+      return <CheckCircle2 size={15} className="status-ico--green" />;
     case 'error':
-      return <AlertCircle size={15} className="status-ico--crimson" />;
+      return <AlertCircle size={15} className="status-ico--red" />;
   }
 }
 

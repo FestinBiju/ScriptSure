@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import { Fragment, useState } from 'react';
 import { AlertTriangle, Check, Copy, ShieldCheck } from 'lucide-react';
 import { entityLabel, entitySourceLabel, type MaskResult } from '../types';
@@ -71,17 +72,17 @@ export function InspectorPanel({ result }: InspectorPanelProps) {
   }
 
   return (
-    <aside className="inspector-card" aria-label="Extracted information">
+    <aside className="apple-card inspector-card" aria-label="Extracted information">
       <div className="inspector-card__head">
         <div>
           <h2 className="panel-title">Extracted information</h2>
           <p className="panel-meta">
             <span>{result.entities.length} PHI item(s)</span>
-            <span aria-hidden="true"> / </span>
+            <span aria-hidden="true"> · </span>
             <span>{(result.milliseconds / 1000).toFixed(1)}&nbsp;s</span>
             {result.lowConfidenceLines > 0 && (
               <>
-                <span aria-hidden="true"> / </span>
+                <span aria-hidden="true"> · </span>
                 <span>{result.lowConfidenceLines} low-confidence</span>
               </>
             )}
@@ -89,7 +90,7 @@ export function InspectorPanel({ result }: InspectorPanelProps) {
         </div>
 
         <span
-          className="policy-badge"
+          className="policy-pill"
           title="Dates are intentionally kept visible under the active policy"
         >
           <ShieldCheck size={13} aria-hidden="true" />
@@ -97,119 +98,149 @@ export function InspectorPanel({ result }: InspectorPanelProps) {
         </span>
       </div>
 
-      <div className="segmented-tabs" role="tablist" aria-label="Extracted text views">
+      {/* Apple spring-driven Segmented Control */}
+      <div className="segmented-track" role="tablist" aria-label="Extracted text views">
         {(
           [
             ['phi', `Detected PHI (${result.entities.length})`],
             ['raw', 'Full text'],
             ['masked', 'Masked text'],
           ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={textTab === key}
-            className={`seg-tab ${textTab === key ? 'seg-tab--active' : ''}`}
-            onClick={() => setTextTab(key)}
-          >
-            {label}
-          </button>
-        ))}
+        ).map(([key, label]) => {
+          const isActive = textTab === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`seg-btn ${isActive ? 'seg-btn--active' : ''}`}
+              onClick={() => setTextTab(key)}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="inspector-seg-thumb"
+                  className="segmented-thumb"
+                  transition={{ type: 'spring', bounce: 0.15, visualDuration: 0.3 }}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="seg-btn__label">{label}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="inspector-card__body">
         {textTab === 'phi' ? (
-          result.entities.length === 0 ? (
-            <div className="empty-entities">
-              No PHI was detected. Review the image for anything missed.
-            </div>
+          <motion.div
+            key="phi"
+            initial={{ opacity: 0.72 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.14 }}
+            className="tab-panel"
+          >
+              {result.entities.length === 0 ? (
+                <div className="empty-entities">
+                  No PHI was detected. Review the image for anything missed.
+                </div>
+              ) : (
+                <>
+                  {uniqueKinds.length > 1 && (
+                    <div
+                      className="filter-strip"
+                      role="group"
+                      aria-label="Filter detected PHI by category"
+                    >
+                      <button
+                        type="button"
+                        className={`filter-pill ${activeFilter === 'ALL' ? 'filter-pill--active' : ''}`}
+                        aria-pressed={activeFilter === 'ALL'}
+                        onClick={() => setKindFilter('ALL')}
+                      >
+                        All ({result.entities.length})
+                      </button>
+                      {uniqueKinds.map((kind) => {
+                        const count = result.entities.filter((e) => e.kind === kind).length;
+                        return (
+                          <button
+                            key={kind}
+                            type="button"
+                            className={`filter-pill ${
+                              activeFilter === kind ? 'filter-pill--active' : ''
+                            }`}
+                            aria-pressed={activeFilter === kind}
+                            onClick={() => setKindFilter(kind)}
+                          >
+                            {entityLabel(kind)} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="entity-grouped-list">
+                    {filteredEntities.map((entity, index) => {
+                      const sourceLabel = entitySourceLabel(entity.source);
+                      return (
+                        <div
+                          key={`${entity.kind}-${entity.text}-${index}`}
+                          className={`entity-item ${entityToneClass(entity.kind)}`}
+                        >
+                          <div className="entity-item__head">
+                            <span className="entity-item__kind">{entityLabel(entity.kind)}</span>
+                            {sourceLabel && <span className="entity-item__src">{sourceLabel}</span>}
+                          </div>
+                          <div className="entity-item__val">{entity.text}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </motion.div>
           ) : (
-            <>
-              {uniqueKinds.length > 1 && (
-                <div className="filter-strip" role="group" aria-label="Filter detected PHI by category">
+            <motion.div
+              key={textTab}
+              initial={{ opacity: 0.72 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.14 }}
+              className="transcript-wrap"
+            >
+              {(textTab === 'raw' ? result.text : result.maskedText) && (
+                <div className="transcript-toolbar">
+                  <span className="transcript-label">
+                    {textTab === 'raw' ? 'OCR transcription' : 'Redacted transcript'}
+                  </span>
                   <button
                     type="button"
-                    className={`filter-pill ${activeFilter === 'ALL' ? 'filter-pill--active' : ''}`}
-                    aria-pressed={activeFilter === 'ALL'}
-                    onClick={() => setKindFilter('ALL')}
+                    className="btn-tinted-sm"
+                    onClick={() => void handleCopyText(textTab)}
                   >
-                    All ({result.entities.length})
+                    {copiedTab === textTab ? (
+                      <>
+                        <Check size={13} aria-hidden="true" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={13} aria-hidden="true" />
+                        <span>Copy text</span>
+                      </>
+                    )}
                   </button>
-                  {uniqueKinds.map((kind) => {
-                    const count = result.entities.filter((e) => e.kind === kind).length;
-                    return (
-                      <button
-                        key={kind}
-                        type="button"
-                        className={`filter-pill ${
-                          activeFilter === kind ? 'filter-pill--active' : ''
-                        }`}
-                        aria-pressed={activeFilter === kind}
-                        onClick={() => setKindFilter(kind)}
-                      >
-                        {entityLabel(kind)} ({count})
-                      </button>
-                    );
-                  })}
                 </div>
               )}
 
-              <div className="entity-ledger">
-                {filteredEntities.map((entity, index) => {
-                  const sourceLabel = entitySourceLabel(entity.source);
-                  return (
-                    <div
-                      key={`${entity.kind}-${entity.text}-${index}`}
-                      className={`entity-row ${entityToneClass(entity.kind)}`}
-                    >
-                      <div className="entity-row__head">
-                        <span className="entity-row__kind">{entityLabel(entity.kind)}</span>
-                        {sourceLabel && <span className="entity-row__src">{sourceLabel}</span>}
-                      </div>
-                      <div className="entity-row__val">{entity.text}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )
-        ) : (
-          <div className="transcript-wrap">
-            {(textTab === 'raw' ? result.text : result.maskedText) && (
-              <div className="transcript-toolbar">
-                <span className="transcript-label">
-                  {textTab === 'raw' ? 'OCR transcription' : 'Redacted transcript'}
-                </span>
-                <button
-                  type="button"
-                  className="btn-ghost-pill"
-                  onClick={() => void handleCopyText(textTab)}
-                >
-                  {copiedTab === textTab ? (
-                    <>
-                      <Check size={13} aria-hidden="true" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy size={13} aria-hidden="true" />
-                      <span>Copy text</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-
-            {textTab === 'raw' ? (
-              <pre className="extracted-pre">
-                {result.text || 'No readable text was found.'}
-              </pre>
-            ) : (
-              <pre className="extracted-pre">{renderHighlightedMaskedText(result.maskedText)}</pre>
-            )}
-          </div>
-        )}
+              {textTab === 'raw' ? (
+                <pre className="extracted-pre">
+                  {result.text || 'No readable text was found.'}
+                </pre>
+              ) : (
+                <pre className="extracted-pre">{renderHighlightedMaskedText(result.maskedText)}</pre>
+              )}
+            </motion.div>
+          )}
 
         {textTab === 'masked' && result.manualMasks > 0 && (
           <p className="manual-note">

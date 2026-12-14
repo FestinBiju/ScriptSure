@@ -1,6 +1,12 @@
 {
   "version": 1,
   "skills": {
+    "apple-design": {
+      "source": "bowen31337/apple-design",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "7f2f5d496ddc0aef6f6b7c6eb85a9fa1b917f50ac06909a2a25d6026fd9e2f99"
+    },
     "frontend-design": {
       "source": "anthropics/skills",
       "sourceType": "github",

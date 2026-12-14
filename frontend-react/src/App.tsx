@@ -1,3 +1,4 @@
+import { MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiException, PhiApi, type PhiApiClient } from './api';
 import { BatchSidebar } from './components/BatchSidebar';
@@ -11,9 +12,27 @@ const MAX_FILES = 20;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
 const MAX_BATCH_BYTES = 80 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp']);
+const THEME_STORAGE_KEY = 'scriptsure-theme';
+
+export type ThemeAppearance = 'light' | 'dark';
 
 interface AppProps {
   api?: PhiApiClient;
+}
+
+function getInitialTheme(): ThemeAppearance {
+  try {
+    const stored = window.localStorage?.getItem(THEME_STORAGE_KEY);
+    if (stored === 'light' || stored === 'dark') {
+      return stored;
+    }
+    if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+      return 'dark';
+    }
+  } catch {
+    // Restricted storage/matchMedia in tests or private browsing.
+  }
+  return 'light';
 }
 
 function nextDocumentId(indexSeed: number): string {
@@ -29,6 +48,7 @@ export function App({ api: injectedApi }: AppProps) {
   const api = useMemo(() => injectedApi ?? new PhiApi(), [injectedApi]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [theme, setTheme] = useState<ThemeAppearance>(getInitialTheme);
   const [documents, setDocuments] = useState<UploadDocument[]>([]);
   const [health, setHealth] = useState<HealthStatus>('checking');
   const [modelName, setModelName] = useState<string | null>(null);
@@ -51,6 +71,15 @@ export function App({ api: injectedApi }: AppProps) {
   savingMaskRef.current = savingMask;
   const checkingHealthRef = useRef(false);
   const mountedRef = useRef(true);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage?.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [theme]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -309,113 +338,138 @@ export function App({ api: injectedApi }: AppProps) {
   const isEmpty = documents.length === 0;
 
   return (
-    <div className="app-shell">
-      <TopBar
-        health={health}
-        modelName={modelName}
-        onRetryHealth={() => void checkHealth()}
-        hasDocuments={!isEmpty}
-        processing={processing}
-        completedCount={completed}
-      />
-
-      <main id="main-content" className="page">
-        <div className="container">
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
-            hidden
-            data-testid="file-input"
-            onChange={(event) => {
-              handleChooseFiles(event.target.files);
-              event.target.value = '';
-            }}
-          />
-
-          {isEmpty ? (
-            <IntakeWorkspace
-              picking={picking}
-              processing={processing}
-              savingMask={savingMask}
-              draggingOver={draggingOver}
-              notice={notice}
-              onDragState={setDraggingOver}
-              onDropFiles={handleChooseFiles}
-              onChooseClick={() => fileInputRef.current?.click()}
-              onLoadExample={() => void handleLoadExample()}
+    <MotionConfig reducedMotion="user">
+      <div className="app-shell">
+        {/* Shared SVG displacement filter for progressive Liquid Glass edge refraction */}
+        <svg className="sr-svg" width="0" height="0" aria-hidden="true">
+          <filter id="liquid-refraction" x="-20%" y="-20%" width="140%" height="140%">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.008 0.012"
+              numOctaves={2}
+              seed={4}
+              result="noise"
             />
-          ) : (
-            <div className="workbench-layout">
-              <BatchSidebar
-                documents={documents}
-                selectedIndex={clampedSelected}
-                maxFiles={MAX_FILES}
-                processing={processing}
+            <feGaussianBlur in="noise" stdDeviation={2} result="soft" />
+            <feDisplacementMap
+              in="SourceGraphic"
+              in2="soft"
+              scale={14}
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+        </svg>
+
+        <TopBar
+          health={health}
+          modelName={modelName}
+          onRetryHealth={() => void checkHealth()}
+          hasDocuments={!isEmpty}
+          processing={processing}
+          completedCount={completed}
+          theme={theme}
+          onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+        />
+
+        <main id="main-content" className="page">
+          <div className="container">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+              hidden
+              data-testid="file-input"
+              onChange={(event) => {
+                handleChooseFiles(event.target.files);
+                event.target.value = '';
+              }}
+            />
+
+            {isEmpty ? (
+              <IntakeWorkspace
                 picking={picking}
+                processing={processing}
                 savingMask={savingMask}
-                health={health}
-                attempted={attempted}
-                completed={completed}
-                hasFailed={hasFailed}
+                draggingOver={draggingOver}
                 notice={notice}
-                onSelect={setSelected}
-                onRemove={handleRemoveDocument}
-                onAddImages={() => fileInputRef.current?.click()}
-                onRetryFailed={handleRetryFailed}
-                onDownloadAll={() => void handleDownloadAll()}
-                onClear={() => {
-                  setDocuments([]);
-                  setSelected(0);
-                  setNotice(null);
-                }}
+                onDragState={setDraggingOver}
+                onDropFiles={handleChooseFiles}
+                onChooseClick={() => fileInputRef.current?.click()}
+                onLoadExample={() => void handleLoadExample()}
               />
+            ) : (
+              <div className="workbench-layout">
+                <BatchSidebar
+                  documents={documents}
+                  selectedIndex={clampedSelected}
+                  maxFiles={MAX_FILES}
+                  processing={processing}
+                  picking={picking}
+                  savingMask={savingMask}
+                  health={health}
+                  attempted={attempted}
+                  completed={completed}
+                  hasFailed={hasFailed}
+                  notice={notice}
+                  onSelect={setSelected}
+                  onRemove={handleRemoveDocument}
+                  onAddImages={() => fileInputRef.current?.click()}
+                  onRetryFailed={handleRetryFailed}
+                  onDownloadAll={() => void handleDownloadAll()}
+                  onClear={() => {
+                    setDocuments([]);
+                    setSelected(0);
+                    setNotice(null);
+                  }}
+                />
 
-              <div className="workbench-stage">
-                {active?.error && (
-                  <div className="message-box active-error" role="alert">
-                    {active.error}
-                  </div>
-                )}
+                <div className="workbench-stage">
+                  {active?.error && (
+                    <div className="message-box active-error" role="alert">
+                      {active.error}
+                    </div>
+                  )}
 
-                {active?.result ? (
-                  <ResultView
-                    key={active.id}
-                    document={active}
-                    onMaskBusy={setSavingMask}
-                    onMaskApplied={handleMaskApplied}
-                    onUndoMask={handleUndoMask}
-                    onDownload={() => {
-                      if (!active.result) return;
-                      downloadBytes(active.result.image, exportName(clampedSelected), 'image/png');
-                    }}
-                  />
-                ) : (
-                  active &&
-                  !active.error && (
-                    <section className="surface pending-stage" aria-live="polite">
-                      <div className="spinner" aria-hidden="true" />
-                      <div>
-                        <h2 className="pending-stage__title">
-                          {active.status === 'processing'
-                            ? `Redacting ${active.name}…`
-                            : `${active.name} is queued`}
-                        </h2>
-                        <p className="pending-stage__desc">
-                          {health === 'ready'
-                            ? 'Running local OCR, PHI detection, and pixel masking.'
-                            : 'Waiting for local OCR models to finish loading.'}
-                        </p>
-                      </div>
-                    </section>
-                  )
-                )}
+                  {active?.result ? (
+                    <ResultView
+                      key={active.id}
+                      document={active}
+                      onMaskBusy={setSavingMask}
+                      onMaskApplied={handleMaskApplied}
+                      onUndoMask={handleUndoMask}
+                      onDownload={() => {
+                        if (!active.result) return;
+                        downloadBytes(active.result.image, exportName(clampedSelected), 'image/png');
+                      }}
+                    />
+                  ) : (
+                    active &&
+                    !active.error && (
+                      <section className="apple-card pending-stage" aria-live="polite">
+                        <div className="spinner" aria-hidden="true" />
+                        <div>
+                          <h2 className="pending-stage__title">
+                            {active.status === 'processing'
+                              ? `Redacting ${active.name}…`
+                              : `${active.name} is queued`}
+                          </h2>
+                          <p className="pending-stage__desc">
+                            {health === 'ready'
+                              ? 'Running local OCR, PHI detection, and pixel masking.'
+                              : 'Waiting for local OCR models to finish loading.'}
+                          </p>
+                        </div>
+                      </section>
+                    )
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      </main>
-    </div>
+            )}
+          </div>
+        </main>
+      </div>
+    </MotionConfig>
   );
 }

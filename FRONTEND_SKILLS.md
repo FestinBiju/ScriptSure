@@ -17,6 +17,7 @@
 
 | Skill Name (`SKILL.md`) | Directory Path | Source Repository | License | Primary Role | Bundled Scripts / Data | Stack Fit |
 |---|---|---|---|---|---|---|
+| `apple-design` | `.agents/skills/apple-design/` | `bowen31337/apple-design` (extending `emilkowalski/skills`) | Open source (`assets/tokens.css`, `references/*`) | Apple HIG materials (Liquid Glass + SVG refraction), SF typography optics, Light/Dark tokens, spring physics (`motion/react`), component recipes | `assets/tokens.css`, `tailwind.css`, `references/*.md`, `demos/` | React 18 + CSS / Motion |
 | `frontend-design` | `.agents/skills/frontend-design/` | `anthropics/skills` | Apache-2.0 | Aesthetic direction, typography, anti-AI-slop design discipline, two-pass planning & critique | None (pure Markdown) | Universal web / React |
 | `ui-ux-pro-max` | `.agents/skills/ui-ux-pro-max/` | `nextlevelbuilder/ui-ux-pro-max-skill` | MIT | Queryable UI/UX intelligence (styles, palettes, typography, UX rules, React stack guidance) | Offline Python 3 BM25 engine (`scripts/search.py`) + local CSVs/JSON (`data/`) + `references/` | React + multi-stack |
 | `vercel-react-best-practices` | `.agents/skills/vercel-react-best-practices/` | `vercel-labs/agent-skills` | MIT | React performance optimization (async waterfalls, bundle size, re-renders, rendering, JS perf) | None (`rules/*.md` + `REFERENCE.md`) | React 18 (skip Next.js SSR rules) |

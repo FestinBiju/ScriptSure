@@ -1,5 +1,6 @@
+import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Sparkles } from 'lucide-react';
+import { ChevronRight, Sparkles } from 'lucide-react';
 import type { HandwritingReview } from '../types';
 
 interface HandwritingReviewListProps {
@@ -26,37 +27,52 @@ export function HandwritingReviewList({ reviews }: HandwritingReviewListProps) {
             <div className="hw-review__subtitle">Compare these readings with the image.</div>
           </div>
         </div>
-        {expanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+        <motion.span
+          className="hw-review__chevron"
+          animate={{ rotate: expanded ? 90 : 0 }}
+          transition={{ type: 'spring', bounce: 0, visualDuration: 0.25 }}
+          aria-hidden="true"
+        >
+          <ChevronRight size={17} />
+        </motion.span>
       </button>
 
-      {expanded && (
-        <div className="hw-review__list">
-          {reviews.map((review, index) => (
-            <div key={`${review.kind}-${review.original}-${index}`} className="hw-review__item">
-              <div className="hw-review__top">
-                <span
-                  className={`hw-review__kind ${
-                    review.kind === 'DATE' ? 'hw-review__kind--date' : 'hw-review__kind--name'
-                  }`}
-                >
-                  {review.kind === 'DATE' ? 'Date · kept visible' : 'Name · masked'}
-                </span>
-                {review.applied && <span className="hw-review__applied">Ensemble applied</span>}
-              </div>
-              <div className="hw-review__reading">{review.reading}</div>
-              {review.applied && (
-                <div className="hw-review__meta">First reading: {review.original}</div>
-              )}
-              {review.alternatives.length > 0 && (
-                <div className="hw-review__meta">
-                  Other readings: {review.alternatives.join(' / ')}
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ type: 'spring', bounce: 0, visualDuration: 0.24 }}
+            className="hw-review__list"
+          >
+            {reviews.map((review, index) => (
+              <div key={`${review.kind}-${review.original}-${index}`} className="hw-review__item">
+                <div className="hw-review__top">
+                  <span
+                    className={`hw-review__kind ${
+                      review.kind === 'DATE' ? 'hw-review__kind--date' : 'hw-review__kind--name'
+                    }`}
+                  >
+                    {review.kind === 'DATE' ? 'Date · kept visible' : 'Name · masked'}
+                  </span>
+                  {review.applied && <span className="hw-review__applied">Ensemble applied</span>}
                 </div>
-              )}
-              <div className="hw-review__meta">{review.reason}</div>
-            </div>
-          ))}
-        </div>
-      )}
+                <div className="hw-review__reading">{review.reading}</div>
+                {review.applied && (
+                  <div className="hw-review__meta">First reading: {review.original}</div>
+                )}
+                {review.alternatives.length > 0 && (
+                  <div className="hw-review__meta">
+                    Other readings: {review.alternatives.join(' / ')}
+                  </div>
+                )}
+                <div className="hw-review__meta">{review.reason}</div>
+              </div>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

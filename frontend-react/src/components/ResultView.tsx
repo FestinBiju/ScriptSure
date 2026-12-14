@@ -1,9 +1,11 @@
+import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import {
   Check,
   Download,
   Eye,
   EyeOff,
+  Info,
   Keyboard,
   Maximize2,
   Minimize2,
@@ -41,6 +43,7 @@ export function ResultView({
   const [savingMask, setSavingMask] = useState(false);
   const [showRegions, setShowRegions] = useState(false);
   const [zoomActual, setZoomActual] = useState(false);
+  const [showPolicyPopover, setShowPolicyPopover] = useState(false);
   const [keyboardBox, setKeyboardBox] = useState<NormalizedRect | null>(null);
   const [maskError, setMaskError] = useState<string | null>(null);
 
@@ -72,17 +75,17 @@ export function ResultView({
 
   return (
     <div className="studio-panels">
-      <section className="viewer-card" aria-label="Masked image viewer">
+      <section className="apple-card viewer-card" aria-label="Masked image viewer">
         <div className="viewer-card__head">
           <div className="viewer-card__info">
             <h2 className="panel-title">Masked image</h2>
             <p className="panel-meta">
               <span>{document.name}</span>
-              <span aria-hidden="true"> / </span>
+              <span aria-hidden="true"> · </span>
               <span>
                 {result.width} × {result.height}&nbsp;px
               </span>
-              <span aria-hidden="true"> / </span>
+              <span aria-hidden="true"> · </span>
               <span>{result.regions.length} auto mask(s)</span>
             </p>
           </div>
@@ -147,11 +150,53 @@ export function ResultView({
               )}
               <span>{editing ? 'Done adding masks' : 'Add mask'}</span>
             </button>
+
+            <div className="popover-anchor">
+              <button
+                type="button"
+                className={`tool-pill ${showPolicyPopover ? 'tool-pill--active' : ''}`}
+                aria-expanded={showPolicyPopover}
+                aria-label="Redaction policy details"
+                onClick={() => setShowPolicyPopover((prev) => !prev)}
+              >
+                <Info size={14} aria-hidden="true" />
+              </button>
+
+              <AnimatePresence>
+                {showPolicyPopover && (
+                  <motion.div
+                    className="apple-popover glass-surface"
+                    role="dialog"
+                    aria-label="Active redaction policy"
+                    initial={{ opacity: 0, scale: 0.94, y: -4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96, y: -2 }}
+                    transition={{ type: 'spring', bounce: 0, visualDuration: 0.2 }}
+                  >
+                    <div className="apple-popover__title">Active masking policy</div>
+                    <p className="apple-popover__item">
+                      <strong>Masked:</strong> Names, street &amp; postal locations, phones, SSNs,
+                      account IDs.
+                    </p>
+                    <p className="apple-popover__item">
+                      <strong>Retained:</strong> Dates (including DOB), dosages, vitals, clinical
+                      notes.
+                    </p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
         </div>
 
         {editing && (
-          <div className="editing-banner" role="status">
+          <motion.div
+            className="editing-banner glass-hud"
+            role="status"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.14 }}
+          >
             <span>
               Drag across missed text, or use keyboard placement (<kbd>Arrows</kbd> move,{' '}
               <kbd>Alt</kbd>+<kbd>Arrows</kbd> resize, <kbd>Enter</kbd> stamp, <kbd>Esc</kbd> exit).
@@ -171,7 +216,7 @@ export function ResultView({
                 <>
                   <button
                     type="button"
-                    className="btn-primary-pill btn-xs-pill"
+                    className="btn-apple btn-apple-filled btn-xs-capsule"
                     disabled={savingMask}
                     onClick={() => void handleCommitKeyboardBox()}
                   >
@@ -188,7 +233,7 @@ export function ResultView({
                 </>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {showRegions && result.regions.length > 0 && (
@@ -233,7 +278,7 @@ export function ResultView({
           <div className="viewer-card__foot-left">
             <button
               type="button"
-              className="btn-primary-pill"
+              className="btn-apple btn-apple-filled"
               disabled={savingMask}
               onClick={onDownload}
             >
